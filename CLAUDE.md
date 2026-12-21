@@ -49,4 +49,5 @@ npm run test:e2e    # App im Browser: Fake-Kamera zeigt Regal mit 3 Barcodes, OF
 - Neue Idee → Zeile in `docs/IDEEN.md` (Status `idee`).
 - Umsetzen → kleiner Commit auf `main`, Tests grün, live auf dem iPhone prüfen → Status `live`.
 - Entscheidung mit Tragweite (z. B. native App, neue Datenquelle, KI-Erkennung) → eine Notiz in `decisions/`.
+- Bei jeder Änderung `VERSION` in `app.js` und den Cache-Namen in `sw.js` gemeinsam hochzählen (Test prüft das). Die Version steht unten auf der Startseite.
 - Sprache in App und Doku: Deutsch.

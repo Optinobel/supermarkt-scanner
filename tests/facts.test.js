@@ -188,3 +188,8 @@ test('Lexikon: E-Nummern führen zum passenden Eintrag', () => {
 test('Alle sechs Farbstoffe mit Pflicht-Warnhinweis werden rot', () => {
   for (const e of ['e102', 'e104', 'e110', 'e122', 'e124', 'e129']) assert.equal(analyse({ additives_tags: ['en:' + e] }).views.zusatz.tone, 'red', e);
 });
+
+test('Versionsnummer in app.js und Cache-Name in sw.js passen zusammen', () => {
+  const read = f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8');
+  assert.equal(/VERSION = '(\d+)'/.exec(read('app.js'))[1], /scanner-v(\d+)/.exec(read('sw.js'))[1]);
+});

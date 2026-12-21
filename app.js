@@ -4,6 +4,8 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const OFF = 'https://world.openfoodfacts.org';
   const DAY = 864e5;
+  const VERSION = '7';   // mit dem Cache-Namen in sw.js hochzählen (ein Test prüft das)
+  $('version').textContent = 'Version ' + VERSION;
 
   // ---------- Daten: Open Food Facts mit lokalem Cache ----------
   const products = new Map();   // code -> {status, a}
@@ -225,27 +227,39 @@
     $('torch').textContent = on ? 'Licht aus' : 'Licht';
     $('torch').classList.toggle('on', on);
   }
+  // Dem Gerät wird hier bewusst nichts geglaubt: Auf iPhones kann der Lichtbefehl ohne Antwort bleiben
+  // oder „aus“ melden, obwohl das Licht brennt. Deshalb gibt es ein Zeitlimit, und Ausschalten heißt immer:
+  // Kamera ganz freigeben und neu öffnen. Ohne laufende Kamera kann das Licht nicht an bleiben.
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const torchCmd = (t, on, ms) => Promise.race([t.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {}), pause(ms)]);
   async function setTorch(on) {
     if (!track || torchBusy) return;
     torchBusy = true;
-    const t = track;
-    let ok = true;
-    try { await t.applyConstraints({ advanced: [{ torch: on }] }); } catch { ok = false; }
-    // Manche Geräte lassen das Licht nicht einzeln ausschalten: dann die Kamera neu öffnen, das löscht es sicher
-    if (!on && (!ok || t.getSettings?.().torch === true)) ok = await reopenStream();
-    if (ok && track) showTorch(on);
-    torchBusy = false;
+    showTorch(on);   // sofort umschalten, damit „Licht aus“ in jedem Fall erreichbar ist
+    try {
+      await torchCmd(track, on, on ? 800 : 200);
+      if (!on) await reopenStream();
+    } finally { torchBusy = false; }
+  }
+  function releaseCamera() {
+    video.srcObject = null;
+    stream?.getTracks().forEach(t => t.stop());
+    stream = track = null;
   }
   async function reopenStream() {
-    stream?.getTracks().forEach(t => t.stop());
+    if (!loopOn) return;
+    releaseCamera();
+    status('Licht wird ausgeschaltet …');
+    await pause(250);   // der Kamera Zeit geben, wirklich abzuschalten
+    if (!loopOn) return;   // inzwischen auf „Ende“ getippt
     try {
       const s = await openStream();
-      if (!loopOn) { s.getTracks().forEach(t => t.stop()); return false; }   // inzwischen auf „Ende“ getippt
+      if (!loopOn || stream) { s.getTracks().forEach(t => t.stop()); return; }
       stream = s; track = s.getVideoTracks()[0]; video.srcObject = s;
       await video.play().catch(() => {});
       if (frozen) video.pause();
-      return true;
-    } catch { stopCamera(); $('startmsg').textContent = 'Kamera wurde beendet. Bitte neu starten.'; return false; }
+      status(frozen ? 'Angehalten – Karten antippen für Details' : 'Kamera langsam am Regal entlangführen');
+    } catch { stopCamera(); $('startmsg').textContent = 'Das Licht ist aus. Bitte die Kamera neu starten.'; }
   }
 
   async function startCamera() {
@@ -283,8 +297,7 @@
   function stopCamera() {
     if (frozen) setFrozen(false);
     loopOn = false;
-    stream?.getTracks().forEach(t => t.stop());
-    stream = track = null; video.srcObject = null;
+    releaseCamera();
     showTorch(false);
     wakeLock?.release?.().catch(() => {}); wakeLock = null;
     anchors.forEach(an => an.el.remove()); anchors.clear();
@@ -332,7 +345,7 @@
   }
 
   function onCodes(codes) {
-    if (frozen) return;   // Ergebnis eines Bildes von vor dem Anhalten
+    if (frozen || !video.videoWidth) return;   // Ergebnis eines Bildes von vor dem Anhalten oder während die Kamera neu öffnet
     const now = performance.now();
     for (const c of codes) {
       if (!/^\d{8,14}$/.test(c.text)) continue;
@@ -461,7 +474,8 @@
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && loopOn && !wakeLock) { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
-    if (document.visibilityState === 'hidden') { wakeLock = null; if (torchOn) setTorch(false); }
+    if (document.visibilityState === 'hidden') { wakeLock = null; if (torchOn && track) torchCmd(track, false, 200); }
+    else if (torchOn) setTorch(false);   // zurück in der App: Licht sicher aus, Kamera frisch
   });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

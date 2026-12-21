@@ -44,19 +44,23 @@ try {
   });
   await page.route(/fonts\.(googleapis|gstatic)\.com|images\.openfoodfacts\.org/, r => r.abort());
 
-  // Die Fake-Kamera hat kein Licht: nachbilden. torchStuck = Gerät verweigert das Ausschalten.
+  // Die Fake-Kamera hat kein Licht: nachbilden, samt Geräten, die sich falsch verhalten.
+  // ok = normal · verweigert = Fehler beim Ausschalten · luegt = meldet „aus“, brennt weiter · stumm = antwortet nie
   await page.addInitScript(() => {
-    window.torch = { lit: false, stuck: false };
+    window.torch = { lit: false, mode: 'ok' };
     const P = MediaStreamTrack.prototype, apply = P.applyConstraints, stop = P.stop, set = P.getSettings;
+    let says = false;
     P.getCapabilities = () => ({ torch: true });
-    P.getSettings = function () { return { ...set.call(this), torch: window.torch.lit }; };
-    P.stop = function () { window.torch.lit = false; return stop.call(this); };
+    P.getSettings = function () { return { ...set.call(this), torch: says }; };
+    P.stop = function () { window.torch.lit = says = false; return stop.call(this); };
     P.applyConstraints = async function (c) {
-      const t = c?.advanced?.find(x => 'torch' in x);
+      const t = c?.advanced?.find(x => 'torch' in x), m = window.torch.mode;
       if (!t) return apply.call(this, c);
-      await new Promise(r => setTimeout(r, 50));   // echte Kameras antworten verzögert – nur so fiel der alte Fehler auf
-      if (!t.torch && window.torch.stuck) throw new Error('verweigert');
-      window.torch.lit = t.torch;
+      await new Promise(r => setTimeout(r, 50));   // echte Kameras antworten verzögert
+      if (t.torch || m === 'ok') window.torch.lit = t.torch;
+      if (m === 'stumm') return new Promise(() => {});
+      if (m === 'verweigert' && !t.torch) throw new Error('verweigert');
+      says = t.torch;
     };
   });
   await page.goto(base);
@@ -98,12 +102,17 @@ try {
 
   // Licht an/aus
   const lit = () => page.evaluate(() => window.torch.lit);
-  const tap = async () => { await page.click('#torch'); await page.waitForTimeout(700); };
-  await tap(); check(await lit() && (await page.textContent('#torch')) === 'Licht aus', 'Licht geht an, Knopf zeigt „Licht aus“');
-  await tap(); check(!(await lit()) && (await page.textContent('#torch')) === 'Licht', 'Licht geht wieder aus');
-  await page.evaluate(() => { window.torch.stuck = true; });
-  await tap(); await tap();
-  check(!(await lit()) && await page.$eval('#cam', v => !v.paused && v.srcObject.active), 'Licht geht aus, auch wenn das Gerät sich weigert (Kamera wird neu geöffnet)');
+  const until = fn => page.waitForFunction(fn, null, { timeout: 5000 }).then(() => true, () => false);
+  for (const mode of ['ok', 'verweigert', 'luegt', 'stumm']) {
+    await page.evaluate(m => { window.torch.mode = m; }, mode);
+    await page.click('#torch');
+    const on = await until(() => window.torch.lit && document.getElementById('torch').textContent === 'Licht aus');
+    await page.waitForTimeout(900);   // auch ein stummes Gerät darf den Knopf nicht blockieren
+    await page.click('#torch');
+    const off = await until(() => !window.torch.lit && document.getElementById('torch').textContent === 'Licht' && document.getElementById('cam').srcObject?.active && document.getElementById('cam').videoWidth > 0);
+    check(on && off, `Licht an und wieder aus, Kamera läuft weiter (Gerät: ${mode})`);
+    await page.waitForTimeout(100);
+  }
   await page.waitForFunction(() => document.querySelectorAll('.ov:not(.loading):not(.stale)').length >= 3, null, { timeout: 15000 });
 
   // Tabs: alle Karten schalten gemeinsam um
@@ -137,7 +146,7 @@ try {
   check(list[0] === '75 Würfelzucker', 'Regal-Liste: auffälligstes Produkt oben');
 
   await page.click('#shelf [data-close]');
-  await tap(); await page.click('#close');
+  await page.click('#torch'); await until(() => window.torch.lit); await page.click('#close');
   check(!(await lit()) && await page.$eval('#cam', v => v.srcObject === null) && await page.isVisible('#go'), 'Ende: Kamera und Licht sind aus');
 
   check(errors.length === 0, 'Keine JavaScript-Fehler' + (errors.length ? ': ' + errors.join(' | ') : ''));
