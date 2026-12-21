@@ -1,0 +1,183 @@
+// Fakten-Engine: macht aus Open-Food-Facts-Daten provokante, aber WAHRE Aussagen.
+// Regel: Jede Aussage wird nur aus vorhandenen Daten berechnet. Fehlt ein Wert,
+// gibt es keine Aussage dazu. Annahmen (z. B. 3 g pro Würfelzucker) stehen im Text.
+'use strict';
+
+const REF = {
+  sugarWHO: 50,     // WHO: freier Zucker < 10 % der Energie ≈ 50 g/Tag
+  saltWHO: 5,       // WHO: < 5 g Salz pro Tag
+  kcalRI: 2000,     // EU-Referenzmenge (LMIV Anhang XIII)
+  satFatRI: 20,     // EU-Referenzmenge gesättigte Fettsäuren
+  cube: 3,          // g Zucker pro Stück Würfelzucker (Richtwert)
+  joggKcalMin: 10,  // ca. 70 kg, 8 km/h
+};
+
+// Auffällige Zusatzstoffe mit überprüfbarer Einordnung
+const NOTABLE = {
+  e171: 'Titandioxid – in der EU seit 2022 als Lebensmittelzusatz verboten (Datensatz evtl. veraltet)',
+  e951: 'Aspartam – von der IARC 2023 als „möglicherweise krebserregend“ (Gruppe 2B) eingestuft',
+  e250: 'Natriumnitrit – Pökelstoff; Nitrit kann Nitrosamine bilden (EFSA-Bewertung 2023)',
+  e249: 'Kaliumnitrit – Pökelstoff (EFSA-Bewertung 2023 zu Nitrosaminen)',
+  e252: 'Kaliumnitrat – Pökelstoff',
+  e150d: 'Ammoniumsulfit-Zuckerkulör – Farbstoff',
+  e621: 'Mononatriumglutamat – Geschmacksverstärker',
+  e950: 'Acesulfam K – Süßstoff',
+  e955: 'Sucralose – Süßstoff',
+  e954: 'Saccharin – Süßstoff',
+  e102: 'Tartrazin – Azofarbstoff mit Warnhinweis-Pflicht',
+  e110: 'Gelborange S – Azofarbstoff mit Warnhinweis-Pflicht',
+  e129: 'Allurarot AC – Azofarbstoff mit Warnhinweis-Pflicht',
+};
+
+const num = v => (v === undefined || v === null || v === '' || isNaN(+v)) ? null : +v;
+const de = (v, d = 0) => v.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const r1 = v => de(v, v < 10 ? 1 : 0);
+
+function packInfo(p) {
+  const q = num(p.product_quantity);
+  const unit = (p.product_quantity_unit || '').toLowerCase();
+  if (!q || q <= 0 || q > 5000) return null;          // unplausibel → lieber pro 100 g
+  if (unit && !['g', 'ml'].includes(unit)) return null;
+  return { amount: q, unit: unit || 'g' };
+}
+
+function productName(p) {
+  return p.product_name_de || p.product_name || p.generic_name_de || p.generic_name || 'Unbekanntes Produkt';
+}
+
+/**
+ * @returns {{name, brand, image, severity, tone, headline, sub, facts:[{score,title,text,tone}], basis:string[]}}
+ */
+function analyse(p) {
+  const n = p.nutriments || {};
+  const pack = packInfo(p);
+  const per = pack ? `eine Packung (${de(pack.amount)} ${pack.unit})` : '100 ' + (pack?.unit || 'g');
+  const mult = pack ? pack.amount / 100 : 1;
+  const facts = [];
+  const basis = [];
+  const add = (score, title, text, tone = 'bad') => facts.push({ score, title, text, tone });
+
+  // Zucker
+  const sug = num(n.sugars_100g);
+  if (sug !== null) {
+    basis.push(`Zucker ${r1(sug)} g/100 g`);
+    const total = sug * mult;
+    const cubes = total / REF.cube;
+    if (sug >= 10 && cubes >= 2) {
+      add(Math.min(98, 30 + total / REF.sugarWHO * 50 + sug / 2),
+        `${de(Math.round(cubes))} Würfelzucker`,
+        `stecken in ${pack ? 'dieser Packung' : '100 g'}: ${r1(total)} g Zucker (1 Stück ≈ ${REF.cube} g). ` +
+        `Zum Vergleich: Die WHO rät zu höchstens ${REF.sugarWHO} g freiem Zucker am Tag.`);
+    }
+  }
+
+  // Salz
+  const salt = num(n.salt_100g);
+  if (salt !== null) {
+    basis.push(`Salz ${r1(salt)} g/100 g`);
+    const total = salt * mult;
+    const pct = total / REF.saltWHO * 100;
+    if (salt >= 1.5 || pct >= 50) {
+      add(Math.min(95, 25 + pct / 2 + salt * 5),
+        `${de(Math.round(pct))} % Tages-Salz`,
+        `${pack ? 'Eine Packung' : '100 g'} = ${r1(total)} g Salz. Die WHO empfiehlt weniger als ${REF.saltWHO} g pro Tag – für alles zusammen.`);
+    }
+  }
+
+  // Energie
+  const kcal = num(n['energy-kcal_100g']) ?? (num(n.energy_100g) !== null ? num(n.energy_100g) / 4.184 : null);
+  if (kcal !== null) {
+    basis.push(`${de(Math.round(kcal))} kcal/100 g`);
+    if (pack) {
+      const total = kcal * mult;
+      const mins = total / REF.joggKcalMin;
+      if (total >= 400) {
+        add(Math.min(90, 20 + total / REF.kcalRI * 70),
+          `${de(Math.round(mins / 5) * 5)} Min. Joggen`,
+          `bräuchte man ungefähr, um die ganze Packung (${de(Math.round(total))} kcal = ${de(Math.round(total / REF.kcalRI * 100))} % des Tagesbedarfs) zu verbrennen. Grob geschätzt: 70 kg, 8 km/h ≈ ${REF.joggKcalMin} kcal/Min.`);
+      }
+    }
+  }
+
+  // Gesättigte Fette
+  const sat = num(n['saturated-fat_100g']);
+  if (sat !== null) {
+    basis.push(`ges. Fett ${r1(sat)} g/100 g`);
+    const total = sat * mult;
+    const pct = total / REF.satFatRI * 100;
+    if (sat >= 5) {
+      add(Math.min(88, 20 + pct / 3 + sat),
+        `${de(Math.round(pct))} % Tages-Fettlimit`,
+        `an gesättigten Fettsäuren in ${per}: ${r1(total)} g (EU-Referenzmenge: ${REF.satFatRI} g/Tag).`);
+    }
+  }
+
+  // Verarbeitungsgrad
+  const nova = num(p.nova_group);
+  const ingN = num(p.ingredients_n);
+  if (nova === 4) {
+    add(55 + Math.min(20, (ingN || 0)), 'Hochverarbeitet',
+      `NOVA-Gruppe 4 – die höchste Stufe der Lebensmittelverarbeitung${ingN ? `. ${de(ingN)} Zutaten auf der Liste` : ''}.`);
+  }
+
+  // Zusatzstoffe
+  const adds = (p.additives_tags || []).map(t => t.replace(/^en:/, ''));
+  const notable = adds.filter(a => NOTABLE[a]);
+  if (adds.length >= 3 || notable.length) {
+    add(Math.min(85, 25 + adds.length * 6 + notable.length * 10),
+      `${de(adds.length)} Zusatzstoff${adds.length === 1 ? '' : 'e'}`,
+      (notable.length ? notable.map(a => `${a.toUpperCase()}: ${NOTABLE[a]}`).join(' · ') + '. ' : '') +
+      `Alle: ${adds.map(a => a.toUpperCase()).join(', ')}.`);
+  }
+
+  // Palmöl
+  const ana = p.ingredients_analysis_tags || [];
+  if (ana.includes('en:palm-oil')) add(48, 'Enthält Palmöl', 'Laut Zutatenliste ist Palmöl enthalten.');
+
+  // Nutri-Score
+  const ns = (p.nutriscore_grade || '').toLowerCase();
+  if (/^[a-e]$/.test(ns)) basis.push(`Nutri-Score ${ns.toUpperCase()}`);
+  if (ns === 'e') add(62, 'Nutri-Score E', 'Die schlechteste Stufe auf der Skala von A bis E.');
+  if (ns === 'd') add(45, 'Nutri-Score D', 'Zweitschlechteste Stufe auf der Skala von A bis E.');
+
+  // Positives – genauso wahr
+  const good = [];
+  if (ns === 'a') good.push(['Nutri-Score A', 'Die beste Stufe auf der Skala von A bis E.']);
+  if (nova === 1) good.push(['Unverarbeitet', 'NOVA-Gruppe 1: unverarbeitet oder minimal verarbeitet.']);
+  if (sug !== null && sug <= 2.5 && kcal !== null) good.push(['Kaum Zucker', `Nur ${r1(sug)} g Zucker pro 100 g.`]);
+  if (adds.length === 0 && p.additives_tags) good.push(['Keine Zusatzstoffe', 'Laut Zutatenliste keine E-Nummern.']);
+  good.forEach(([t, x]) => add(0, t, x, 'good'));
+
+  const bad = facts.filter(f => f.tone === 'bad').sort((a, b) => b.score - a.score);
+  const goodF = facts.filter(f => f.tone === 'good');
+  const severity = bad.length ? Math.round(bad[0].score) : 0;
+  let headline, sub, tone;
+  if (bad.length && severity >= 30) {
+    ({ title: headline, text: sub } = bad[0]);
+    tone = severity >= 60 ? 'red' : 'orange';
+  } else if (goodF.length) {
+    ({ title: headline, text: sub } = goodF[0]);
+    tone = 'green';
+  } else if (basis.length) {
+    headline = 'Unauffällig'; sub = 'Keine der geprüften Grenzwerte überschritten.'; tone = 'grey';
+  } else {
+    headline = 'Kaum Daten'; sub = 'Für dieses Produkt fehlen Nährwerte in Open Food Facts.'; tone = 'grey';
+  }
+
+  return {
+    name: productName(p),
+    brand: (p.brands || '').split(',')[0].trim(),
+    image: p.image_front_small_url || p.image_small_url || '',
+    severity, tone, headline, sub,
+    facts: [...bad, ...goodF],
+    basis,
+  };
+}
+
+const OFF_FIELDS = [
+  'code', 'product_name', 'product_name_de', 'generic_name', 'generic_name_de', 'brands',
+  'product_quantity', 'product_quantity_unit', 'quantity', 'nutriments', 'nutriscore_grade',
+  'nova_group', 'additives_tags', 'ingredients_n', 'ingredients_analysis_tags', 'image_front_small_url',
+].join(',');
+
+if (typeof module !== 'undefined') module.exports = { analyse, OFF_FIELDS, REF };

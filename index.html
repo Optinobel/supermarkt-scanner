@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Supermarkt-Scanner</title>
+<meta name="description" content="Kamera übers Regal schwenken – der Scanner erkennt jedes Produkt am Barcode und zeigt eine große, provokante, aber wahre Einblendung. Daten: Open Food Facts.">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Scanner">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="start" class="screen">
+  <div class="tag">Supermarkt-Scanner</div>
+  <h1>Was steckt wirklich im Regal?</h1>
+  <p class="lead">Kamera übers Regal schwenken. Jedes erkannte Produkt bekommt eine große Einblendung – provokant, aber wahr. Jede Zahl kommt aus Open Food Facts.</p>
+  <button id="go" class="big">Kamera starten</button>
+  <form id="manual" autocomplete="off">
+    <label for="ean">Oder Barcode-Nummer eingeben</label>
+    <div class="row">
+      <input id="ean" inputmode="numeric" pattern="[0-9]*" maxlength="14" placeholder="z. B. 3017620422003">
+      <button type="submit">Prüfen</button>
+    </div>
+  </form>
+  <div class="examples">
+    <span>Ausprobieren:</span>
+    <button data-ean="3017620422003">Nuss-Nougat-Creme</button>
+    <button data-ean="5449000000996">Cola 0,33 l</button>
+  </div>
+  <p id="startmsg" class="msg" role="status"></p>
+  <p class="fine">Tipp: Auf dem iPhone über „Teilen → Zum Home-Bildschirm“ wie eine App nutzen. Der Scanner liest die EAN-Barcodes auf Produkten und Regaletiketten. Es werden keine Bilder gespeichert oder hochgeladen – nur die Barcode-Nummer geht an Open Food Facts.</p>
+</main>
+
+<section id="scan" class="screen" hidden>
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="layer" aria-live="polite"></div>
+  <header class="bar">
+    <button id="close" aria-label="Scanner beenden">Ende</button>
+    <span id="status">Kamera startet …</span>
+    <button id="torch" hidden aria-label="Licht">Licht</button>
+  </header>
+  <button id="shelfbtn" class="shelfbtn" hidden></button>
+</section>
+
+<dialog id="sheet"><div id="sheetbody"></div><button class="closex" data-close>Schließen</button></dialog>
+<dialog id="shelf"><h2>Dein Regal</h2><p class="fine">Alle gescannten Produkte, das Auffälligste zuerst.</p><ol id="shelflist"></ol><button id="clear" class="ghost">Liste leeren</button><button class="closex" data-close>Schließen</button></dialog>
+
+<script src="facts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

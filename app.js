@@ -1,0 +1,311 @@
+'use strict';
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const OFF = 'https://world.openfoodfacts.org';
+  const DAY = 864e5;
+
+  // ---------- Daten: Open Food Facts mit lokalem Cache ----------
+  const products = new Map();   // code -> {status, a}
+  const inflight = new Map();
+
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* voll oder gesperrt */ } },
+  };
+
+  const normalize = code => (code.length === 12 ? '0' + code : code);
+
+  async function lookup(rawCode) {
+    const code = normalize(rawCode);
+    if (products.has(code) && products.get(code).status !== 'error') return products.get(code);
+    if (inflight.has(code)) return inflight.get(code);
+    const job = (async () => {
+      const cached = store.get('off:' + code);
+      if (cached && Date.now() - cached.t < (cached.p ? 7 : 1) * DAY) return finish(code, cached.p);
+      products.set(code, { status: 'loading' });
+      try {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 9000);
+        const r = await fetch(`${OFF}/api/v2/product/${code}.json?fields=${OFF_FIELDS}&lc=de`, { signal: ctl.signal });
+        clearTimeout(timer);
+        if (r.status === 404) { store.set('off:' + code, { t: Date.now(), p: null }); return finish(code, null); }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        const p = j.status === 1 || j.product ? j.product : null;
+        store.set('off:' + code, { t: Date.now(), p });
+        return finish(code, p);
+      } catch (e) {
+        const res = { status: 'error', code };
+        products.set(code, res);
+        return res;
+      } finally { inflight.delete(code); }
+    })();
+    inflight.set(code, job);
+    return job;
+  }
+
+  function finish(code, p) {
+    const res = p ? { status: 'ok', code, a: analyse(p) } : { status: 'missing', code };
+    products.set(code, res);
+    if (p) addToShelf(code, res.a);
+    return res;
+  }
+
+  // ---------- Regal-Liste (diese Sitzung + lokal gespeichert) ----------
+  let shelf = store.get('shelf') || [];   // [{code, name, brand, tone, headline, severity, t}]
+  function addToShelf(code, a) {
+    shelf = shelf.filter(s => s.code !== code);
+    shelf.push({ code, name: a.name, brand: a.brand, tone: a.tone, headline: a.headline, severity: a.severity, t: Date.now() });
+    store.set('shelf', shelf.slice(-200));
+    renderShelfBtn();
+  }
+  const ranked = () => [...shelf].sort((x, y) => y.severity - x.severity);
+  function renderShelfBtn() {
+    const b = $('shelfbtn');
+    if (!shelf.length) { b.hidden = true; return; }
+    const worst = ranked()[0];
+    b.hidden = false;
+    b.innerHTML = `<span>${shelf.length === 1 ? '1 Produkt' : shelf.length + ' Produkte'} im Regal · Auffälligstes: <strong>${esc(worst.name)}</strong></span><b>Liste</b>`;
+  }
+  function openShelf() {
+    $('shelflist').innerHTML = ranked().map(s =>
+      `<li data-code="${esc(s.code)}"><span class="dot ${esc(s.tone)}"></span><span><b>${esc(s.headline)}</b><small>${esc(s.name)}${s.brand ? ' · ' + esc(s.brand) : ''}</small></span></li>`).join('')
+      || '<li>Noch nichts gescannt.</li>';
+    $('shelf').showModal();
+  }
+
+  // ---------- Detailansicht ----------
+  function rankOf(code) {
+    if (shelf.length < 3) return '';
+    const i = ranked().findIndex(s => s.code === code);
+    return i === 0 ? 'Auffälligstes Produkt von ' + shelf.length : '';
+  }
+  async function openDetail(code) {
+    const body = $('sheetbody');
+    body.innerHTML = '<p>Lade Daten …</p>';
+    if (!$('sheet').open) $('sheet').showModal();
+    const res = await lookup(code);
+    const c = res.code || normalize(code);
+    if (res.status === 'missing') {
+      body.innerHTML = `<h2>Nicht gefunden</h2><p>Der Barcode <b>${esc(c)}</b> ist noch nicht in Open Food Facts. Die Datenbank lebt vom Mitmachen – du kannst das Produkt dort mit ein paar Fotos eintragen.</p>
+        <p class="basis"><a href="${OFF}/cgi/product.pl?type=add&code=${encodeURIComponent(c)}" target="_blank" rel="noopener">Produkt bei Open Food Facts eintragen</a></p>`;
+      return;
+    }
+    if (res.status !== 'ok') {
+      body.innerHTML = `<h2>Keine Verbindung</h2><p>Open Food Facts ist gerade nicht erreichbar. Im Supermarkt ist der Empfang oft schwach – einfach gleich nochmal versuchen.</p>`;
+      return;
+    }
+    const a = res.a, r = rankOf(c);
+    body.innerHTML = `
+      <div class="head">${a.image ? `<img src="${esc(a.image)}" alt="">` : ''}<div><h2>${esc(a.name)}</h2><small>${esc(a.brand)} · EAN ${esc(c)}</small></div></div>
+      <div class="hero ${esc(a.tone)}">${r ? `<small>${esc(r)}</small>` : ''}<b>${esc(a.headline)}</b>${esc(a.sub)}</div>
+      <ul class="facts">${a.facts.slice(1).map(f => `<li class="${f.tone === 'good' ? 'good' : f.score >= 60 ? 'hi' : ''}"><b>${esc(f.title)}</b>${esc(f.text)}</li>`).join('')}</ul>
+      <p class="basis">Datenbasis: ${esc(a.basis.join(' · ') || 'keine Nährwerte')}. Quelle: <a href="${OFF}/product/${encodeURIComponent(c)}" target="_blank" rel="noopener">Open Food Facts</a> (ODbL), von Freiwilligen gepflegt – Angaben auf der Packung haben Vorrang.</p>`;
+  }
+
+  // ---------- Kamera & Scanner ----------
+  let stream = null, track = null, worker = null, workerReady = false, busy = false, loopOn = false, frameId = 0, wakeLock = null;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const video = $('cam');
+  const anchors = new Map();   // code -> {x,y,tx,ty,seen,el}
+  let capScale = 1;
+  const status = t => { $('status').textContent = t; };
+
+  function startWorker() {
+    if (worker) return;
+    worker = new Worker('scan-worker.js');
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'ready') { workerReady = true; status('Kamera langsam am Regal entlangführen'); }
+      else if (data.type === 'error') status('Scanner konnte nicht laden');
+      else if (data.type === 'result') { busy = false; onCodes(data.codes); }
+    };
+  }
+
+  async function startCamera() {
+    $('startmsg').textContent = '';
+    if (!navigator.mediaDevices?.getUserMedia) {
+      $('startmsg').textContent = window.isSecureContext
+        ? 'Dieser Browser erlaubt keinen Kamerazugriff. Bitte Safari oder Chrome verwenden.'
+        : 'Kamera geht nur über https://. Bitte die App über eine https-Adresse öffnen.';
+      return;
+    }
+    startWorker();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      });
+    } catch (e) {
+      $('startmsg').textContent = e.name === 'NotAllowedError'
+        ? 'Kamera blockiert. iPhone: Einstellungen → Apps → Safari → Kamera → „Erlauben“, dann neu laden.'
+        : 'Kamera nicht verfügbar (' + e.name + ').';
+      return;
+    }
+    track = stream.getVideoTracks()[0];
+    video.srcObject = stream;
+    $('start').hidden = true; $('scan').hidden = false;
+    await video.play().catch(() => {});
+    const caps = track.getCapabilities?.() || {};
+    $('torch').hidden = !caps.torch;
+    try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch { /* optional */ }
+    try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
+    if (workerReady) status('Kamera langsam am Regal entlangführen');
+    else status('Scanner lädt …');
+    renderShelfBtn();
+    loopOn = true;
+    requestAnimationFrame(tick);
+  }
+
+  function stopCamera() {
+    loopOn = false;
+    stream?.getTracks().forEach(t => t.stop());
+    stream = track = null;
+    wakeLock?.release?.().catch(() => {}); wakeLock = null;
+    anchors.forEach(an => an.el.remove()); anchors.clear();
+    $('scan').hidden = true; $('start').hidden = false;
+  }
+
+  let lastGrab = 0;
+  function tick(now) {
+    if (!loopOn) return;
+    if (workerReady && !busy && video.videoWidth && now - lastGrab > 90) {
+      lastGrab = now;
+      const vw = video.videoWidth, vh = video.videoHeight;
+      capScale = Math.min(1, 1280 / Math.max(vw, vh));
+      canvas.width = Math.round(vw * capScale); canvas.height = Math.round(vh * capScale);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      busy = true;
+      worker.postMessage({ id: ++frameId, image: img }, [img.data.buffer]);
+    }
+    layout(now);
+    requestAnimationFrame(tick);
+  }
+
+  // Kamera-Koordinaten -> Bildschirm (Video ist object-fit: cover)
+  function toScreen(x, y) {
+    const vw = video.videoWidth, vh = video.videoHeight, W = video.clientWidth, H = video.clientHeight;
+    const s = Math.max(W / vw, H / vh);
+    return { x: (x / capScale) * s + (W - vw * s) / 2, y: (y / capScale) * s + (H - vh * s) / 2 };
+  }
+
+  function onCodes(codes) {
+    const now = performance.now();
+    for (const c of codes) {
+      if (!/^\d{8,14}$/.test(c.text)) continue;
+      const code = normalize(c.text);
+      const p = toScreen(c.x, c.y);
+      let an = anchors.get(code);
+      if (!an) {
+        const el = document.createElement('div');
+        el.className = 'ov loading';
+        el.innerHTML = '<div class="name">Barcode erkannt</div><div class="hl">Prüfe …</div>';
+        el.addEventListener('click', () => openDetail(code));
+        $('layer').appendChild(el);
+        an = { x: p.x, y: p.y, tx: p.x, ty: p.y, el, seen: now, filled: false };
+        anchors.set(code, an);
+        lookup(code).then(res => fill(an, code, res));
+      }
+      an.tx = p.x; an.ty = p.y; an.seen = now;
+      if (an.filled && an.status === 'error') { an.filled = false; lookup(code).then(res => fill(an, code, res)); }
+    }
+    const n = shelf.length;
+    if (codes.length) status(codes.length === 1 ? '1 Barcode im Bild' : codes.length + ' Barcodes im Bild');
+    else if (n) status('Weiter schwenken …');
+  }
+
+  function fill(an, code, res) {
+    an.filled = true; an.status = res.status;
+    const el = an.el;
+    if (res.status === 'ok') {
+      const a = res.a, r = rankOf(code);
+      el.className = 'ov ' + a.tone;
+      el.innerHTML = `${r ? '<span class="rank">Schlimmster im Regal</span>' : ''}<div class="name">${esc(a.name)}${a.brand ? ' · ' + esc(a.brand) : ''}</div><div class="hl">${esc(a.headline)}</div><div class="sub">${esc(a.sub)}</div>`;
+      refreshRanks();
+    } else if (res.status === 'missing') {
+      el.className = 'ov grey';
+      el.innerHTML = '<div class="name">EAN ' + esc(code) + '</div><div class="hl">Unbekannt</div><div class="sub">Nicht in Open Food Facts. Antippen zum Eintragen.</div>';
+    } else {
+      el.className = 'ov grey';
+      el.innerHTML = '<div class="name">EAN ' + esc(code) + '</div><div class="hl">Kein Netz</div><div class="sub">Open Food Facts nicht erreichbar – neuer Versuch beim nächsten Scan.</div>';
+    }
+  }
+
+  // Nur das auffälligste Produkt trägt das Abzeichen
+  function refreshRanks() {
+    const worst = shelf.length >= 3 ? ranked()[0].code : null;
+    anchors.forEach((an, code) => {
+      const has = an.el.querySelector('.rank');
+      if (code === worst && !has && an.status === 'ok') an.el.insertAdjacentHTML('afterbegin', '<span class="rank">Schlimmster im Regal</span>');
+      if (code !== worst && has) has.remove();
+    });
+  }
+
+  function layout(now) {
+    const W = video.clientWidth, H = video.clientHeight;
+    const live = [];
+    anchors.forEach((an, code) => {
+      const age = now - an.seen;
+      if (age > 4000) { an.el.remove(); anchors.delete(code); return; }
+      an.el.classList.toggle('stale', age > 1200);
+      an.x += (an.tx - an.x) * 0.45; an.y += (an.ty - an.y) * 0.45;
+      live.push(an);
+    });
+    // die jüngsten zuerst; höchstens 4 gleichzeitig, Rest ausblenden
+    live.sort((a, b) => b.seen - a.seen);
+    const placed = [];
+    const scale = live.length > 1 ? 0.86 : 1;
+    live.forEach((an, i) => {
+      const el = an.el;
+      if (i >= 4) { el.style.opacity = 0; return; }
+      el.style.opacity = '';
+      const w = el.offsetWidth * scale, h = el.offsetHeight * scale;
+      let left = Math.max(8, Math.min(W - w - 8, an.x - w / 2));
+      let top = an.y - h - 26;
+      const minTop = 56;
+      if (top < minTop) top = Math.min(H - h - 80, an.y + 26);
+      for (const p of placed) {   // einfache Kollisionsvermeidung
+        if (left < p.l + p.w && left + w > p.l && top < p.t + p.h && top + h > p.t) top = p.t + p.h + 8;
+      }
+      top = Math.max(minTop, Math.min(H - h - 80, top));
+      placed.push({ l: left, t: top, w, h });
+      el.style.setProperty('--px', Math.max(18, Math.min(w / scale - 18, (an.x - left) / scale)) + 'px');
+      el.style.transform = `translate(${left}px,${top}px) scale(${scale})`;
+      el.style.transformOrigin = '0 0';
+    });
+  }
+
+  // ---------- Bedienung ----------
+  $('go').addEventListener('click', startCamera);
+  $('close').addEventListener('click', stopCamera);
+  $('torch').addEventListener('click', async e => {
+    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    try { await track.applyConstraints({ advanced: [{ torch: on }] }); e.currentTarget.setAttribute('aria-pressed', on); } catch { /* nicht unterstützt */ }
+  });
+  $('manual').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = $('ean').value.replace(/\D/g, '');
+    if (v.length < 8) { $('startmsg').textContent = 'Bitte die 8- oder 13-stellige Nummer unter dem Barcode eingeben.'; return; }
+    $('startmsg').textContent = '';
+    openDetail(v);
+  });
+  document.querySelectorAll('[data-ean]').forEach(b => b.addEventListener('click', () => openDetail(b.dataset.ean)));
+  $('shelfbtn').addEventListener('click', openShelf);
+  $('shelflist').addEventListener('click', e => {
+    const li = e.target.closest('li[data-code]');
+    if (li) { $('shelf').close(); openDetail(li.dataset.code); }
+  });
+  $('clear').addEventListener('click', () => { shelf = []; store.set('shelf', shelf); renderShelfBtn(); openShelf(); });
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+  document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible' && loopOn && !wakeLock) { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
+    if (document.visibilityState === 'hidden') wakeLock = null;
+  });
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Scanner schon vorladen, damit er beim Kamerastart bereit ist
+  if (window.Worker) startWorker();
+}
