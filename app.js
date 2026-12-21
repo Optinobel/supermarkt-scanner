@@ -56,11 +56,11 @@
   let shelf = store.get('shelf') || [];   // [{code, name, brand, tone, headline, severity, t}]
   function addToShelf(code, a) {
     shelf = shelf.filter(s => s.code !== code);
-    shelf.push({ code, name: a.name, brand: a.brand, tone: a.tone, headline: a.headline, severity: a.severity, t: Date.now() });
+    shelf.push({ code, name: a.name, brand: a.brand, tone: a.tone, headline: a.headline, severity: a.severity, rank: a.rank, t: Date.now() });
     store.set('shelf', shelf.slice(-200));
     renderShelfBtn();
   }
-  const ranked = () => [...shelf].sort((x, y) => y.severity - x.severity);
+  const ranked = () => [...shelf].sort((x, y) => (y.rank ?? y.severity) - (x.rank ?? x.severity));
   function renderShelfBtn() {
     const b = $('shelfbtn');
     if (!shelf.length) { b.hidden = true; return; }
@@ -79,7 +79,7 @@
   function rankOf(code) {
     if (shelf.length < 3) return '';
     const i = ranked().findIndex(s => s.code === code);
-    return i === 0 ? 'Auffälligstes Produkt von ' + shelf.length : '';
+    return i === 0 ? 'Auffälligstes von ' + shelf.length + ' Produkten im Regal' : '';
   }
   async function openDetail(code) {
     const body = $('sheetbody');
@@ -222,7 +222,7 @@
     if (res.status === 'ok') {
       const a = res.a, r = rankOf(code);
       el.className = 'ov ' + a.tone;
-      el.innerHTML = `${r ? '<span class="rank">Schlimmster im Regal</span>' : ''}<div class="name">${esc(a.name)}${a.brand ? ' · ' + esc(a.brand) : ''}</div><div class="hl">${esc(a.headline)}</div><div class="sub">${esc(a.sub)}</div>`;
+      el.innerHTML = `${r ? '<span class="rank">Auffälligstes im Regal</span>' : ''}<div class="name">${esc(a.name)}${a.brand ? ' · ' + esc(a.brand) : ''}</div><div class="hl">${esc(a.headline)}</div><div class="sub">${esc(a.sub)}</div>`;
       refreshRanks();
     } else if (res.status === 'missing') {
       el.className = 'ov grey';
@@ -238,7 +238,7 @@
     const worst = shelf.length >= 3 ? ranked()[0].code : null;
     anchors.forEach((an, code) => {
       const has = an.el.querySelector('.rank');
-      if (code === worst && !has && an.status === 'ok') an.el.insertAdjacentHTML('afterbegin', '<span class="rank">Schlimmster im Regal</span>');
+      if (code === worst && !has && an.status === 'ok') an.el.insertAdjacentHTML('afterbegin', '<span class="rank">Auffälligstes im Regal</span>');
       if (code !== worst && has) has.remove();
     });
   }

@@ -64,7 +64,7 @@ function analyse(p) {
     const total = sug * mult;
     const cubes = total / REF.cube;
     if (sug >= 10 && cubes >= 2) {
-      add(Math.min(98, 30 + total / REF.sugarWHO * 50 + sug / 2),
+      add((30 + total / REF.sugarWHO * 50 + sug / 2),
         `${de(Math.round(cubes))} Würfelzucker`,
         `stecken in ${pack ? 'dieser Packung' : '100 g'}: ${r1(total)} g Zucker (1 Stück ≈ ${REF.cube} g). ` +
         `Zum Vergleich: Die WHO rät zu höchstens ${REF.sugarWHO} g freiem Zucker am Tag.`);
@@ -78,7 +78,7 @@ function analyse(p) {
     const total = salt * mult;
     const pct = total / REF.saltWHO * 100;
     if (salt >= 1.5 || pct >= 50) {
-      add(Math.min(95, 25 + pct / 2 + salt * 5),
+      add((25 + pct / 2 + salt * 5),
         `${de(Math.round(pct))} % Tages-Salz`,
         `${pack ? 'Eine Packung' : '100 g'} = ${r1(total)} g Salz. Die WHO empfiehlt weniger als ${REF.saltWHO} g pro Tag – für alles zusammen.`);
     }
@@ -92,7 +92,7 @@ function analyse(p) {
       const total = kcal * mult;
       const mins = total / REF.joggKcalMin;
       if (total >= 400) {
-        add(Math.min(90, 20 + total / REF.kcalRI * 70),
+        add((20 + total / REF.kcalRI * 70),
           `${de(Math.round(mins / 5) * 5)} Min. Joggen`,
           `bräuchte man ungefähr, um die ganze Packung (${de(Math.round(total))} kcal = ${de(Math.round(total / REF.kcalRI * 100))} % des Tagesbedarfs) zu verbrennen. Grob geschätzt: 70 kg, 8 km/h ≈ ${REF.joggKcalMin} kcal/Min.`);
       }
@@ -106,7 +106,7 @@ function analyse(p) {
     const total = sat * mult;
     const pct = total / REF.satFatRI * 100;
     if (sat >= 5) {
-      add(Math.min(88, 20 + pct / 3 + sat),
+      add((20 + pct / 3 + sat),
         `${de(Math.round(pct))} % Tages-Fettlimit`,
         `an gesättigten Fettsäuren in ${per}: ${r1(total)} g (EU-Referenzmenge: ${REF.satFatRI} g/Tag).`);
     }
@@ -124,7 +124,7 @@ function analyse(p) {
   const adds = (p.additives_tags || []).map(t => t.replace(/^en:/, ''));
   const notable = adds.filter(a => NOTABLE[a]);
   if (adds.length >= 3 || notable.length) {
-    add(Math.min(85, 25 + adds.length * 6 + notable.length * 10),
+    add((25 + adds.length * 6 + notable.length * 10),
       `${de(adds.length)} Zusatzstoff${adds.length === 1 ? '' : 'e'}`,
       (notable.length ? notable.map(a => `${a.toUpperCase()}: ${NOTABLE[a]}`).join(' · ') + '. ' : '') +
       `Alle: ${adds.map(a => a.toUpperCase()).join(', ')}.`);
@@ -150,7 +150,9 @@ function analyse(p) {
 
   const bad = facts.filter(f => f.tone === 'bad').sort((a, b) => b.score - a.score);
   const goodF = facts.filter(f => f.tone === 'good');
-  const severity = bad.length ? Math.round(bad[0].score) : 0;
+  // severity: stärkster Einzelbefund (für die Farbe); rank: Summe aller Befunde (für die Rangliste)
+  const severity = bad.length ? Math.min(100, Math.round(bad[0].score)) : 0;
+  const rank = Math.round(bad.reduce((s, f) => s + f.score, 0));
   let headline, sub, tone;
   if (bad.length && severity >= 30) {
     ({ title: headline, text: sub } = bad[0]);
@@ -168,7 +170,7 @@ function analyse(p) {
     name: productName(p),
     brand: (p.brands || '').split(',')[0].trim(),
     image: p.image_front_small_url || p.image_small_url || '',
-    severity, tone, headline, sub,
+    severity, rank, tone, headline, sub,
     facts: [...bad, ...goodF],
     basis,
   };

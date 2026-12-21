@@ -13,7 +13,7 @@ Mobile Web-App fürs iPhone: Kamera am Regal entlangführen. Jeder erkannte Barc
   - Gesättigte Fette → % der EU-Referenzmenge (20 g)
   - NOVA 4, Nutri-Score D/E, Palmöl, Zusatzstoffe mit Einordnung (z. B. Aspartam: IARC 2B)
   - Positives genauso: Nutri-Score A, unverarbeitet, kaum Zucker, keine Zusatzstoffe
-- **„Dein Regal“:** Alle gescannten Produkte als Rangliste. Das auffälligste Produkt bekommt das Abzeichen „Schlimmster im Regal“.
+- **„Dein Regal“:** Alle gescannten Produkte als Rangliste. Gewertet wird die Summe aller Befunde; das Produkt an der Spitze bekommt das Abzeichen „Auffälligstes im Regal“.
 - Detailansicht mit allen Fakten, Datenbasis und Link zu Open Food Facts. Bei unbekannten Produkten gibt es einen Link zum Eintragen.
 - Barcode-Nummer per Hand eingeben, Taschenlampe (wo unterstützt), Bildschirm bleibt an (Wake Lock), Offline-Hülle per Service Worker, Antworten werden 7 Tage gecacht. Installierbar über „Zum Home-Bildschirm“.
 
