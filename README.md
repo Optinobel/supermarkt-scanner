@@ -20,6 +20,7 @@ Mobile Web-App fürs iPhone: Kamera am Regal entlangführen. Jeder erkannte Barc
   - *Ampel:* Fett, gesättigte Fette, Zucker und Salz nach dem britischen FSA-Schema, für Getränke mit eigenen Grenzen. Fehlende Werte werden genannt.
   - *Zuckerwürfel:* Würfel-Grafik für die ganze Packung.
   - *Zusatzstoffe:* E-Nummern mit deutschem Namen. Rot nur bei Stoffen mit Warnhinweis, Verbot oder IARC-/EFSA-Bewertung.
+- **Lexikon „Begriffe erklärt“:** 20 Einträge mit Bedeutung, Risiko, Einordnung und Quelle. Erreichbar über die Startseite und über „Was heißt das?“ bei jedem Befund.
 - **Freeze-Knopf:** Bild anhalten, die Karten bleiben stehen und lassen sich in Ruhe antippen.
 - Barcode-Nummer per Hand eingeben, Taschenlampe (wo unterstützt), Bildschirm bleibt an (Wake Lock), Offline-Hülle per Service Worker, Antworten werden 7 Tage gecacht. Installierbar über „Zum Home-Bildschirm“.
 

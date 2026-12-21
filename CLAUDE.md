@@ -16,6 +16,7 @@ Mobile Web-App (Deutsch) für das iPhone. Man schwenkt die Kamera übers Regal, 
 | `index.html`, `style.css` | Oberfläche (Startseite, Scanner, Dialoge) |
 | `app.js` | Kamera, Scan-Schleife, Overlay-Platzierung, Open-Food-Facts-Abruf + Cache, Regal-Liste, Selbsttest |
 | `facts.js` | **Fakten-Engine**: OFF-Produkt → Aussagen, Kennzahlen (`kpi`) und Tab-Ansichten (`views`: Ampel, Zucker, Zusatzstoffe). Reine Funktion `analyse(product)`, kein DOM, kein Netz |
+| `glossar.js` | **Lexikon**: Erklärung, Risiko, Einordnung und Quelle je Begriff; ordnet Befunde und E-Nummern den Einträgen zu |
 | `scan-worker.js` + `vendor/` | Barcode-Erkennung (zxing-wasm 3.1.8) im Web Worker |
 | `sw.js`, `manifest.webmanifest` | Offline-Hülle, Home-Bildschirm |
 | `tests/` | Selbsttests (siehe unten), `fixtures/` = echte OFF-Antworten |
@@ -26,6 +27,7 @@ Mobile Web-App (Deutsch) für das iPhone. Man schwenkt die Kamera übers Regal, 
 ## Grundregeln (verbindlich)
 
 1. **Wahrheitsregel:** Jede Aussage auf einer Karte wird aus vorhandenen OFF-Daten berechnet. Fehlt ein Wert, gibt es keine Aussage. Annahmen stehen im Text („1 Stück ≈ 3 g“). Neue Aussagen kommen nur mit Test in `tests/facts.test.js` hinzu. → `decisions/2026-12-21_wahrheitsregel.md`
+   Das gilt auch fürs Lexikon: jeder Eintrag mit Quelle und fairer Einordnung („Wie schlimm ist das wirklich?“). Neue Befunde brauchen einen Eintrag, ein Test prüft das.
 2. **Gute Produkte werden grün gezeigt.** Provokant heißt nicht einseitig.
 3. **Fremddaten sind Text, nie HTML.** Alles aus OFF geht durch `esc()` bzw. `textContent`.
 4. **Keine Bilder hochladen, keine Konten, kein Tracking.** Nur die Barcode-Nummer geht an OFF.

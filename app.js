@@ -75,14 +75,36 @@
     $('shelf').showModal();
   }
 
+  // ---------- Lexikon ----------
+  const ask = (id, label = 'Was heißt das?') => id ? `<button class="ask" data-term="${id}">${esc(label)}</button>` : '';
+  const askQ = id => `<button class="askq" data-term="${id}" aria-label="${esc(termById(id).t)} erklären">?</button>`;
+  function openTerm(id) {
+    const x = termById(id);
+    if (!x) return openGlossar();
+    $('glossbody').innerHTML = `<h2>${esc(x.t)}</h2>
+      <h3>Was ist das?</h3><p>${esc(x.was)}</p>
+      <h3>Warum ist das ein Thema?</h3><p>${esc(x.warum)}</p>
+      <h3>Wie schlimm ist das wirklich?</h3><p>${esc(x.ruhig)}</p>
+      <p class="basis">Quelle: ${x.q.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</p>
+      <button class="ghost" data-term="">Alle Begriffe</button>`;
+    showGloss();
+  }
+  function openGlossar() {
+    const groups = [...new Set(GLOSSAR.map(x => x.g))];
+    $('glossbody').innerHTML = `<h2>Begriffe erklärt</h2><p class="fine">Was die Angaben bedeuten, warum sie ein Thema sind und wie schlimm das wirklich ist. Allgemeine Information, kein medizinischer Rat.</p>
+      ${groups.map(g => `<h3>${esc(g)}</h3><div class="terms">${GLOSSAR.filter(x => x.g === g).map(x => `<button data-term="${x.id}">${esc(x.t)}</button>`).join('')}</div>`).join('')}`;
+    showGloss();
+  }
+  function showGloss() { const d = $('gloss'); if (!d.open) d.showModal(); d.scrollTop = 0; }
+
   // ---------- Kennzahlen: kcal, Nutri-Score-Skala, NOVA-Leiste ----------
   const NOVA_TXT = ['', 'unverarbeitet', 'verarbeitete Zutat', 'verarbeitet', 'hochverarbeitet'];
   const nutriScale = (g, cls = 'ns') => g ? `<span class="${cls}" role="img" aria-label="Nutri-Score ${g}">${'ABCDE'.split('').map(l => `<i class="n${l}${l === g ? ' on' : ''}">${l}</i>`).join('')}</span>` : '';
   function kpiBlock(k) {
     const rows = [];
     if (k.kcal100 !== null) rows.push(`<div class="kc"><b>${(k.kcalPack ?? k.kcal100).toLocaleString('de-DE')}</b><span>kcal ${k.kcalPack !== null ? 'pro Packung<br>(' + esc(k.pack) + ')' : '<br>pro ' + k.per}</span>${k.kcalPack !== null ? `<small>${k.kcal100.toLocaleString('de-DE')} kcal pro ${k.per}</small>` : ''}</div>`);
-    if (k.nutri) rows.push(`<div class="kl"><span>Nutri-Score</span>${nutriScale(k.nutri)}</div>`);
-    if (k.nova) rows.push(`<div class="kl"><span>Verarbeitung</span><span class="nova" role="img" aria-label="NOVA ${k.nova} von 4: ${NOVA_TXT[k.nova]}">${[1, 2, 3, 4].map(i => `<i class="v${i}${i <= k.nova ? ' on' : ''}"></i>`).join('')}</span><em>${NOVA_TXT[k.nova]} (NOVA ${k.nova})</em></div>`);
+    if (k.nutri) rows.push(`<div class="kl"><span>Nutri-Score</span>${nutriScale(k.nutri)}${askQ('nutri')}</div>`);
+    if (k.nova) rows.push(`<div class="kl"><span>Verarbeitung</span><span class="nova" role="img" aria-label="NOVA ${k.nova} von 4: ${NOVA_TXT[k.nova]}">${[1, 2, 3, 4].map(i => `<i class="v${i}${i <= k.nova ? ' on' : ''}"></i>`).join('')}</span><em>${NOVA_TXT[k.nova]} (NOVA ${k.nova})</em>${askQ('nova')}</div>`);
     return rows.length ? `<div class="kpi">${rows.join('')}</div>` : '';
   }
   function kpiMini(k) {
@@ -95,6 +117,7 @@
   // ---------- Ansichten (Tabs): Fazit · Ampel · Zuckerwürfel · Zusatzstoffe ----------
   const TABS = [['fazit', 'Fazit'], ['ampel', 'Ampel'], ['zucker', 'Zuckerwürfel'], ['zusatz', 'Zusatzstoffe']];
   let mode = TABS.some(t => t[0] === store.get('mode')) ? store.get('mode') : 'fazit';
+  const LIGHT_TERM = { fat: 'fett', 'saturated-fat': 'gesfett', sugars: 'zucker', salt: 'salz' };
   const LEVEL_TXT = { low: 'niedrig', mid: 'mittel', high: 'hoch' };
   const gram = v => v.toLocaleString('de-DE', { maximumFractionDigits: v < 10 ? 1 : 0 }) + ' g';
   const tabBar = id => `<div class="tabs" id="${id}" role="tablist">${TABS.map(([k, t]) => `<button role="tab" data-mode="${k}" aria-selected="${k === mode}">${t}</button>`).join('')}</div>`;
@@ -124,16 +147,17 @@
     const v = a.views;
     if (mode === 'ampel') {
       const lim = AMPEL[a.kpi.per === '100 ml' ? 'drink' : 'food'];
-      return `<table class="amp"><tbody>${v.ampel.lights.map(l => `<tr><th>${esc(l.label)}</th><td>${l.value === null ? 'keine Angabe' : gram(l.value) + ' / ' + a.kpi.per}</td><td><span class="lt ${l.level || 'na'}">${l.level ? LEVEL_TXT[l.level] : '–'}</span></td></tr>`).join('')}</tbody></table>
+      return `<table class="amp"><tbody>${v.ampel.lights.map(l => `<tr><th><button class="thq" data-term="${LIGHT_TERM[l.key]}">${esc(l.label)}</button></th><td>${l.value === null ? 'keine Angabe' : gram(l.value) + ' / ' + a.kpi.per}</td><td><span class="lt ${l.level || 'na'}">${l.level ? LEVEL_TXT[l.level] : '–'}</span></td></tr>`).join('')}</tbody></table>
         <p class="basis">Grenzen je ${a.kpi.per} (niedrig bis / hoch ab über): ${v.ampel.lights.map(l => `${esc(l.label)} ${lim[l.key].map(x => x.toLocaleString('de-DE')).join(' / ')} g`).join(' · ')}. In Deutschland gibt es keine Pflicht-Ampel; das Schema stammt von der britischen Lebensmittelbehörde FSA.</p>`;
     }
     if (mode === 'zucker') return cubesHtml(v.zucker.cubes, 150) + `<p class="basis">Zum Vergleich: Die WHO rät zu höchstens ${REF.sugarWHO} g freiem Zucker am Tag (≈ ${Math.round(REF.sugarWHO / REF.cube)} Würfel). Angegeben ist der Gesamtzucker, natürlicher Zucker (z. B. aus Milch oder Obst) zählt mit.</p>`;
-    if (mode === 'zusatz') return v.zusatz.items.length ? `<ul class="facts">${v.zusatz.items.map(i => `<li class="${i.warn ? 'hi' : i.note ? '' : 'good'}"><b>${esc(i.e)}${i.name ? ' – ' + esc(i.name) : ''}</b>${esc(i.note ? i.note.replace(/^[^–]*– /, '') : i.name ? 'zugelassener Zusatzstoff' : 'Name nicht hinterlegt')}</li>`).join('')}</ul>` : '';
-    return `${kpiBlock(a.kpi)}<ul class="facts">${a.facts.filter(f => f.title !== a.headline).map(f => `<li class="${f.tone === 'good' ? 'good' : f.score >= 60 ? 'hi' : ''}"><b>${esc(f.title)}</b>${esc(f.text)}</li>`).join('')}</ul>`;
+    if (mode === 'zusatz') return v.zusatz.items.length ? `<ul class="facts">${v.zusatz.items.map(i => `<li class="${i.warn ? 'hi' : i.note ? '' : 'good'}"><b>${esc(i.e)}${i.name ? ' – ' + esc(i.name) : ''}</b>${esc(i.note ? i.note.replace(/^[^–]*– /, '') : i.name ? 'zugelassener Zusatzstoff' : 'Name nicht hinterlegt')}${ask(termForAdditive(i.e))}</li>`).join('')}</ul>` : '';
+    return `${kpiBlock(a.kpi)}<ul class="facts">${a.facts.filter(f => f.title !== a.headline).map(f => `<li class="${f.tone === 'good' ? 'good' : f.score >= 60 ? 'hi' : ''}"><b>${esc(f.title)}</b>${esc(f.text)}${ask(termForTitle(f.title))}</li>`).join('')}</ul>`;
   }
 
   // ---------- Detailansicht ----------
   let detailCode = null;
+  const HERO_TERM = { ampel: 'ampel', zucker: 'zucker', zusatz: 'enummer' };   // im Fazit entscheidet die Überschrift
   function rankOf(code) {
     if (shelf.length < 3) return '';
     const i = ranked().findIndex(s => s.code === code);
@@ -164,7 +188,7 @@
     body.innerHTML = `
       <div class="head">${a.image ? `<img src="${esc(a.image)}" alt="" onerror="this.remove()">` : ''}<div><h2>${esc(a.name)}</h2><small>${esc(a.brand)} · EAN ${esc(c)}</small></div></div>
       ${tabBar('dtabs')}
-      <div class="hero ${esc(h.tone)}">${r ? `<small>${esc(r)}</small>` : ''}<b>${esc(h.headline)}</b>${esc(h.sub)}</div>
+      <div class="hero ${esc(h.tone)}">${r ? `<small>${esc(r)}</small>` : ''}<b>${esc(h.headline)}</b>${esc(h.sub)}${ask(HERO_TERM[mode] || termForTitle(h.headline))}</div>
       ${detailBody(a)}
       <p class="basis">Datenbasis: ${esc(a.basis.join(' · ') || 'keine Nährwerte')}. Quelle: <a href="${OFF}/product/${encodeURIComponent(c)}" target="_blank" rel="noopener">Open Food Facts</a> (ODbL), von Freiwilligen gepflegt – Angaben auf der Packung haben Vorrang.</p>`;
   }
@@ -189,6 +213,41 @@
     };
   }
 
+  const openStream = () => navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+  });
+
+  // ---------- Licht ----------
+  let torchOn = false, torchBusy = false;
+  function showTorch(on) {
+    torchOn = on;
+    $('torch').textContent = on ? 'Licht aus' : 'Licht';
+    $('torch').classList.toggle('on', on);
+  }
+  async function setTorch(on) {
+    if (!track || torchBusy) return;
+    torchBusy = true;
+    const t = track;
+    let ok = true;
+    try { await t.applyConstraints({ advanced: [{ torch: on }] }); } catch { ok = false; }
+    // Manche Geräte lassen das Licht nicht einzeln ausschalten: dann die Kamera neu öffnen, das löscht es sicher
+    if (!on && (!ok || t.getSettings?.().torch === true)) ok = await reopenStream();
+    if (ok && track) showTorch(on);
+    torchBusy = false;
+  }
+  async function reopenStream() {
+    stream?.getTracks().forEach(t => t.stop());
+    try {
+      const s = await openStream();
+      if (!loopOn) { s.getTracks().forEach(t => t.stop()); return false; }   // inzwischen auf „Ende“ getippt
+      stream = s; track = s.getVideoTracks()[0]; video.srcObject = s;
+      await video.play().catch(() => {});
+      if (frozen) video.pause();
+      return true;
+    } catch { stopCamera(); $('startmsg').textContent = 'Kamera wurde beendet. Bitte neu starten.'; return false; }
+  }
+
   async function startCamera() {
     $('startmsg').textContent = '';
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -199,10 +258,7 @@
     }
     startWorker();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-      });
+      stream = await openStream();
     } catch (e) {
       $('startmsg').textContent = e.name === 'NotAllowedError'
         ? 'Kamera blockiert. iPhone: Einstellungen → Apps → Safari → Kamera → „Erlauben“, dann neu laden.'
@@ -228,7 +284,8 @@
     if (frozen) setFrozen(false);
     loopOn = false;
     stream?.getTracks().forEach(t => t.stop());
-    stream = track = null;
+    stream = track = null; video.srcObject = null;
+    showTorch(false);
     wakeLock?.release?.().catch(() => {}); wakeLock = null;
     anchors.forEach(an => an.el.remove()); anchors.clear();
     $('scan').hidden = true; $('start').hidden = false;
@@ -383,10 +440,9 @@
   $('freeze').addEventListener('click', () => setFrozen(!frozen));
   $('scantabs').outerHTML = tabBar('scantabs');
   document.addEventListener('click', e => { const b = e.target.closest('.tabs [data-mode]'); if (b) setMode(b.dataset.mode); });
-  $('torch').addEventListener('click', async e => {
-    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
-    try { await track.applyConstraints({ advanced: [{ torch: on }] }); e.currentTarget.setAttribute('aria-pressed', on); } catch { /* nicht unterstützt */ }
-  });
+  $('torch').addEventListener('click', () => setTorch(!torchOn));
+  $('glossbtn').addEventListener('click', openGlossar);
+  document.addEventListener('click', e => { const b = e.target.closest('[data-term]'); if (b) openTerm(b.dataset.term); });
   $('manual').addEventListener('submit', e => {
     e.preventDefault();
     const v = $('ean').value.replace(/\D/g, '');
@@ -405,7 +461,7 @@
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && loopOn && !wakeLock) { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
-    if (document.visibilityState === 'hidden') wakeLock = null;
+    if (document.visibilityState === 'hidden') { wakeLock = null; if (torchOn) setTorch(false); }
   });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

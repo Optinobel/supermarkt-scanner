@@ -43,4 +43,6 @@ Aufwand: S = wenige Stunden · M = 1–2 Tage · L = eine Woche oder mehr
 | Live-Overlay über mehreren Barcodes, Fakten-Engine, Regal-Rangliste | live (2026-12-21) |
 | Rangliste nach Summe aller Befunde statt gedeckeltem Einzelwert | live (2026-12-21) |
 | Selbsttest in der App + automatische Tests | live (2026-12-21) |
+| Lexikon mit Erklärungen zu allen Fachbegriffen (Rückmeldung aus dem ersten iPhone-Test) | live (2026-12-21) |
+| Fehler behoben: Licht ließ sich nicht mehr ausschalten (erster iPhone-Test) | live (2026-12-21) |
 | Karten überlappen nicht mehr (kompakt ab 2 Karten, Platz über/unter/neben dem Barcode) | live (2026-12-21) |

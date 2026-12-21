@@ -44,6 +44,21 @@ try {
   });
   await page.route(/fonts\.(googleapis|gstatic)\.com|images\.openfoodfacts\.org/, r => r.abort());
 
+  // Die Fake-Kamera hat kein Licht: nachbilden. torchStuck = Gerät verweigert das Ausschalten.
+  await page.addInitScript(() => {
+    window.torch = { lit: false, stuck: false };
+    const P = MediaStreamTrack.prototype, apply = P.applyConstraints, stop = P.stop, set = P.getSettings;
+    P.getCapabilities = () => ({ torch: true });
+    P.getSettings = function () { return { ...set.call(this), torch: window.torch.lit }; };
+    P.stop = function () { window.torch.lit = false; return stop.call(this); };
+    P.applyConstraints = async function (c) {
+      const t = c?.advanced?.find(x => 'torch' in x);
+      if (!t) return apply.call(this, c);
+      await new Promise(r => setTimeout(r, 50));   // echte Kameras antworten verzögert – nur so fiel der alte Fehler auf
+      if (!t.torch && window.torch.stuck) throw new Error('verweigert');
+      window.torch.lit = t.torch;
+    };
+  });
   await page.goto(base);
   check(await page.isVisible('#go'), 'Startseite zeigt „Kamera starten“');
 
@@ -81,6 +96,16 @@ try {
   await page.click('#freeze');
   check(!(await page.$eval('#cam', v => v.paused)) && (await page.textContent('#freeze')) === 'Freeze', 'Weiter: Kamera läuft wieder');
 
+  // Licht an/aus
+  const lit = () => page.evaluate(() => window.torch.lit);
+  const tap = async () => { await page.click('#torch'); await page.waitForTimeout(700); };
+  await tap(); check(await lit() && (await page.textContent('#torch')) === 'Licht aus', 'Licht geht an, Knopf zeigt „Licht aus“');
+  await tap(); check(!(await lit()) && (await page.textContent('#torch')) === 'Licht', 'Licht geht wieder aus');
+  await page.evaluate(() => { window.torch.stuck = true; });
+  await tap(); await tap();
+  check(!(await lit()) && await page.$eval('#cam', v => !v.paused && v.srcObject.active), 'Licht geht aus, auch wenn das Gerät sich weigert (Kamera wird neu geöffnet)');
+  await page.waitForFunction(() => document.querySelectorAll('.ov:not(.loading):not(.stale)').length >= 3, null, { timeout: 15000 });
+
   // Tabs: alle Karten schalten gemeinsam um
   const hl = () => page.$$eval('.ov .hl', l => l.map(x => x.textContent).sort());
   await page.click('#scantabs [data-mode="ampel"]');
@@ -96,6 +121,11 @@ try {
   await page.click('#dtabs [data-mode="ampel"]');
   check(await page.$$eval('#sheetbody table.amp tr', l => l.length) === 4, 'Detail-Tab Ampel: Tabelle mit 4 Werten');
   check(await page.$eval('#scantabs [data-mode="ampel"]', b => b.getAttribute('aria-selected')) === 'true', 'Tab-Wechsel im Detail gilt auch für den Scanner');
+  await page.click('#sheetbody .hero .ask');
+  check((await page.textContent('#gloss h2')).startsWith('Ampel'), 'Lexikon: „Was heißt das?“ öffnet den passenden Begriff');
+  await page.click('#gloss .ghost');
+  check(await page.$$eval('#gloss .terms button', l => l.length) >= 18, 'Lexikon: Liste aller Begriffe');
+  await page.click('#gloss [data-close]');
   await page.click('#sheet [data-close]');
   await page.click('#scantabs [data-mode="fazit"]');
 
@@ -105,6 +135,10 @@ try {
   await page.click('#shelfbtn');
   const list = await page.$$eval('#shelflist b', l => l.map(x => x.textContent));
   check(list[0] === '75 Würfelzucker', 'Regal-Liste: auffälligstes Produkt oben');
+
+  await page.click('#shelf [data-close]');
+  await tap(); await page.click('#close');
+  check(!(await lit()) && await page.$eval('#cam', v => v.srcObject === null) && await page.isVisible('#go'), 'Ende: Kamera und Licht sind aus');
 
   check(errors.length === 0, 'Keine JavaScript-Fehler' + (errors.length ? ': ' + errors.join(' | ') : ''));
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });

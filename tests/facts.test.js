@@ -138,7 +138,7 @@ test('Ampel: Creme hat 3× Rot (Fett, ges. Fett, Zucker), Salz grün', () => {
 test('Ampel: fehlende Werte werden genannt, nicht als grün gezählt', () => {
   const v = analyse({ nutriments: { sugars_100g: 1 } }).views.ampel;
   assert.equal(v.headline, 'Alles grün');
-  assert.match(v.sub, /3 Werte fehlt/);
+  assert.match(v.sub, /3 Werte fehlen/);
   assert.equal(v.lights.filter(l => l.level === null).length, 3);
   assert.equal(analyse({}).views.ampel.headline, 'Keine Ampel');
 });
@@ -157,4 +157,34 @@ test('Zusatzstoffe-Ansicht: Namen, Warnstoffe rot, unbekannte Liste ≠ „keine
   assert.equal(analyse({ additives_tags: [] }).views.zusatz.headline, 'Keine Zusatzstoffe');
   assert.equal(analyse({}).views.zusatz.headline, 'Keine Angabe');
   assert.equal(analyse(fx('5449000000996')).views.zusatz.tone, 'orange', 'E150d ist erklärt, aber kein Warnstoff');
+});
+
+// ---------- Lexikon ----------
+
+const { GLOSSAR, termById, termForTitle, termForAdditive } = require('../glossar.js');
+
+test('Lexikon: jeder Eintrag erklärt, ordnet ein und nennt eine https-Quelle', () => {
+  assert.equal(new Set(GLOSSAR.map(x => x.id)).size, GLOSSAR.length, 'doppelte id');
+  for (const x of GLOSSAR) {
+    for (const k of ['g', 't', 'was', 'warum', 'ruhig']) assert.ok(x[k]?.length > 3, `${x.id}.${k}`);
+    assert.ok(x.q.length && x.q.every(([l, u]) => l && u.startsWith('https://')), x.id);
+  }
+});
+
+test('Lexikon: jeder mögliche Befund hat eine Erklärung', () => {
+  const bad = { product_quantity: 500, product_quantity_unit: 'g', nova_group: 4, nutriscore_grade: 'e', additives_tags: ['en:e102', 'en:e250', 'en:e330'],
+    ingredients_analysis_tags: ['en:palm-oil'], nutriments: { sugars_100g: 40, salt_100g: 3, 'saturated-fat_100g': 12, 'energy-kcal_100g': 500 } };
+  const good = { nova_group: 1, nutriscore_grade: 'a', additives_tags: [], nutriments: { sugars_100g: 1, 'energy-kcal_100g': 40 } };
+  const all = [bad, { ...bad, nutriscore_grade: 'd' }, good].flatMap(p => titles(analyse(p)));
+  assert.ok(all.length >= 18, String(all.length));
+  for (const t of all) assert.ok(termById(termForTitle(t)), `keine Erklärung für „${t}“`);
+});
+
+test('Lexikon: E-Nummern führen zum passenden Eintrag', () => {
+  const want = { E102: 'azo', E104: 'azo', E150D: 'karamell', E171: 'titandioxid', E250: 'nitrit', E220: 'sulfit', E450I: 'phosphat', E621: 'glutamat', E951: 'aspartam', E955: 'suessstoff', E967: 'zuckeralkohol', E322: 'enummer', E1422: 'enummer' };
+  for (const [e, id] of Object.entries(want)) { assert.equal(termForAdditive(e), id, e); assert.ok(termById(id), id); }
+});
+
+test('Alle sechs Farbstoffe mit Pflicht-Warnhinweis werden rot', () => {
+  for (const e of ['e102', 'e104', 'e110', 'e122', 'e124', 'e129']) assert.equal(analyse({ additives_tags: ['en:' + e] }).views.zusatz.tone, 'red', e);
 });

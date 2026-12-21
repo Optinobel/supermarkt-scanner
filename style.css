@@ -33,7 +33,7 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.02;font-weight:900;margin:22px 
 #freeze{background:var(--tag);color:var(--ink);border:0}
 #freeze[aria-pressed=true]{background:#fff}
 .frozen #cam{filter:saturate(.6) brightness(.85)}
-#torch[aria-pressed=true]{background:var(--tag);color:var(--ink)}
+#torch.on{background:var(--tag);color:var(--ink)}
 #status{flex:1;text-align:center;font-size:14px;font-weight:700;text-shadow:0 1px 3px #000}
 .shelfbtn{position:absolute;left:12px;right:12px;bottom:calc(14px + var(--safe-b));min-height:56px;background:var(--paper);color:var(--ink);
   font-size:16px;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;box-shadow:0 6px 24px #0008}
@@ -85,6 +85,19 @@ dialog h2{margin:0;font-size:26px;line-height:1.1;font-weight:900}
 
 .ghostdark{width:100%;margin-top:8px;background:#222;color:#ddd;font-weight:500}
 #diaglist li[data-ok="1"]::before{background:var(--green)}#diaglist li[data-ok="0"]::before{background:var(--red)}#diaglist li:not([data-ok])::before{background:#bbb}
+/* Lexikon */
+dialog .fine{color:#555}
+.ask{display:block;min-height:44px;padding:0;background:none;color:#1d4ed8;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.hero .ask{color:#fff}
+.kl{position:relative;padding-right:40px}
+.kl .askq{position:absolute;right:-8px;top:50%;transform:translateY(-50%)}
+.askq{min-height:44px;width:44px;padding:0;background:none}
+.askq{font-size:0}.askq::before{content:"?";display:grid;place-items:center;width:26px;height:26px;margin:auto;border-radius:50%;background:#ddd;color:var(--ink);font-size:15px;font-weight:900}
+.thq{padding:0;background:none;text-align:left;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#1d4ed8}
+#gloss h3{margin:18px 0 4px;font-size:16px;font-weight:900}
+#gloss p{margin:0 0 8px}
+.terms{display:grid;gap:6px}
+.terms button{background:#f1f1f1;color:var(--ink);text-align:left;font-weight:700;padding:10px 14px}
 /* Tabs */
 .tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:#0009;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .tabs button{flex:1 1 auto;min-height:40px;padding:0 6px;border-radius:10px;background:transparent;color:#fff;font-size:13px;font-weight:700;white-space:nowrap}

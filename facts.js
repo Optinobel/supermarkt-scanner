@@ -27,10 +27,15 @@ const NOTABLE = {
   e102: 'Tartrazin – Azofarbstoff mit Warnhinweis-Pflicht',
   e110: 'Gelborange S – Azofarbstoff mit Warnhinweis-Pflicht',
   e129: 'Allurarot AC – Azofarbstoff mit Warnhinweis-Pflicht',
+  e104: 'Chinolingelb – Farbstoff mit Warnhinweis-Pflicht',
+  e122: 'Azorubin – Azofarbstoff mit Warnhinweis-Pflicht',
+  e124: 'Cochenillerot A – Azofarbstoff mit Warnhinweis-Pflicht',
+  e251: 'Natriumnitrat – Pökelstoff',
 };
 
 // Deutsche Namen gängiger Zusatzstoffe (Lebensmittelzusatzstoff-Verordnung / EU-Liste)
 const ADDITIVE_NAMES = {
+  e102: 'Tartrazin', e104: 'Chinolingelb', e110: 'Gelborange S', e122: 'Azorubin', e124: 'Cochenillerot A', e129: 'Allurarot AC', e251: 'Natriumnitrat',
   e100: 'Kurkumin', e101: 'Riboflavin', e120: 'Karmin', e150a: 'Zuckerkulör', e150c: 'Ammoniak-Zuckerkulör', e150d: 'Ammoniumsulfit-Zuckerkulör',
   e160a: 'Carotine', e160c: 'Paprikaextrakt', e162: 'Betanin (Rote-Bete-Rot)', e170: 'Calciumcarbonat', e171: 'Titandioxid',
   e200: 'Sorbinsäure', e202: 'Kaliumsorbat', e211: 'Natriumbenzoat', e220: 'Schwefeldioxid', e223: 'Natriummetabisulfit',
@@ -50,7 +55,7 @@ const ADDITIVE_NAMES = {
 const additiveName = id => ADDITIVE_NAMES[id] || ADDITIVE_NAMES[id.replace(/[a-z]+$/, '')] || ADDITIVE_NAMES[id.replace(/(\d)[ivx]+$/, '$1')] || null;
 
 // Stoffe mit Warnhinweis-Pflicht, EU-Verbot oder IARC-/EFSA-Bewertung → Ansicht „Zusatzstoffe“ wird rot
-const WARN = ['e171', 'e951', 'e249', 'e250', 'e252', 'e102', 'e110', 'e129'];
+const WARN = ['e171', 'e951', 'e249', 'e250', 'e252', 'e251', 'e102', 'e104', 'e110', 'e122', 'e124', 'e129'];
 
 // Ampel nach dem britischen FSA-Schema (Front-of-Pack, g pro 100 g bzw. 100 ml).
 // [niedrig bis einschließlich, hoch ab über]. Getränke haben eigene Grenzen.
@@ -138,7 +143,7 @@ function analyse(p) {
     const pct = total / REF.satFatRI * 100;
     if (sat >= 5) {
       add((20 + pct / 3 + sat),
-        `${de(Math.round(pct))} % Tages-Fettlimit`,
+        `${de(Math.round(pct))} % Tagesmenge ges. Fett`,
         `an gesättigten Fettsäuren in ${per}: ${r1(total)} g (EU-Referenzmenge: ${REF.satFatRI} g/Tag).`);
     }
   }
@@ -211,7 +216,7 @@ function analyse(p) {
     ? { headline: 'Keine Ampel', sub: 'Für dieses Produkt fehlen die Nährwerte.', tone: 'grey', lights }
     : {
       headline: cnt('high') ? `${cnt('high')}× Rot` : cnt('mid') ? `${cnt('mid')}× Gelb` : 'Alles grün',
-      sub: `Ampel nach britischem FSA-Schema, je ${isDrink ? '100 ml' : '100 g'}${known < 4 ? ` (${4 - known} Wert${4 - known > 1 ? 'e' : ''} fehlt)` : ''}.`,
+      sub: `Ampel nach britischem FSA-Schema, je ${isDrink ? '100 ml' : '100 g'}${known < 4 ? ` (${4 - known} ${4 - known > 1 ? 'Werte fehlen' : 'Wert fehlt'})` : ''}.`,
       tone: cnt('high') ? 'red' : cnt('mid') ? 'orange' : 'green', lights,
     };
 

@@ -39,6 +39,7 @@
   </div>
   <p id="startmsg" class="msg" role="status"></p>
   <p class="fine">Tipp: Auf dem iPhone über „Teilen → Zum Home-Bildschirm“ wie eine App nutzen. Der Scanner liest die EAN-Barcodes auf Produkten und Regaletiketten. Es werden keine Bilder gespeichert oder hochgeladen – nur die Barcode-Nummer geht an Open Food Facts.</p>
+  <button id="glossbtn" class="ghostdark">Begriffe erklärt: Was heißt das alles?</button>
   <button id="diag" class="ghostdark">Selbsttest: Funktioniert alles?</button>
 </main>
 
@@ -48,7 +49,7 @@
   <header class="bar">
     <button id="close" aria-label="Scanner beenden">Ende</button>
     <span id="status">Kamera startet …</span>
-    <button id="torch" hidden aria-label="Licht">Licht</button>
+    <button id="torch" hidden>Licht</button>
     <button id="freeze" aria-pressed="false">Freeze</button>
   </header>
   <div id="scantabs"></div>
@@ -59,7 +60,10 @@
 <dialog id="diagdlg"><h2>Selbsttest</h2><p class="fine">Prüft, ob dieses Gerät alles für den Scanner mitbringt.</p><ul id="diaglist" class="facts"></ul><button class="closex" data-close>Schließen</button></dialog>
 <dialog id="shelf"><h2>Dein Regal</h2><p class="fine">Alle gescannten Produkte, das Auffälligste zuerst.</p><ol id="shelflist"></ol><button id="clear" class="ghost">Liste leeren</button><button class="closex" data-close>Schließen</button></dialog>
 
+<dialog id="gloss"><div id="glossbody"></div><button class="closex" data-close>Schließen</button></dialog>
+
 <script src="facts.js"></script>
+<script src="glossar.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
