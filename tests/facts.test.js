@@ -112,3 +112,49 @@ test('Kennzahlen: ohne Packungsgröße keine kcal pro Packung', () => {
   assert.equal(k.kcal100, 250);
   assert.equal(k.kcalPack, null);
 });
+
+// ---------- Ansichten (Tabs) ----------
+
+test('Ampel: Grenzen nach FSA-Schema für Lebensmittel (≤ niedrig, > hoch)', () => {
+  const lv = n => Object.fromEntries(analyse({ product_quantity: 100, product_quantity_unit: 'g', nutriments: n }).views.ampel.lights.map(l => [l.key, l.level]));
+  assert.deepEqual(lv({ fat_100g: 3, 'saturated-fat_100g': 1.5, sugars_100g: 5, salt_100g: 0.3 }), { fat: 'low', 'saturated-fat': 'low', sugars: 'low', salt: 'low' });
+  assert.deepEqual(lv({ fat_100g: 17.5, 'saturated-fat_100g': 5, sugars_100g: 22.5, salt_100g: 1.5 }), { fat: 'mid', 'saturated-fat': 'mid', sugars: 'mid', salt: 'mid' });
+  assert.deepEqual(lv({ fat_100g: 17.6, 'saturated-fat_100g': 5.1, sugars_100g: 22.6, salt_100g: 1.51 }), { fat: 'high', 'saturated-fat': 'high', sugars: 'high', salt: 'high' });
+});
+
+test('Ampel: Getränke haben strengere Zuckergrenze (Cola 10,9 g/100 ml = gelb, nicht grün)', () => {
+  const v = analyse(fx('5449000000996')).views.ampel;
+  assert.equal(v.lights.find(l => l.key === 'sugars').level, 'mid');
+  assert.equal(v.headline, '1× Gelb');
+  assert.match(v.sub, /100 ml/);
+});
+
+test('Ampel: Creme hat 3× Rot (Fett, ges. Fett, Zucker), Salz grün', () => {
+  const v = analyse(fx('3017620422003')).views.ampel;
+  assert.equal(v.headline, '3× Rot');
+  assert.equal(v.lights.find(l => l.key === 'salt').level, 'low');
+});
+
+test('Ampel: fehlende Werte werden genannt, nicht als grün gezählt', () => {
+  const v = analyse({ nutriments: { sugars_100g: 1 } }).views.ampel;
+  assert.equal(v.headline, 'Alles grün');
+  assert.match(v.sub, /3 Werte fehlt/);
+  assert.equal(v.lights.filter(l => l.level === null).length, 3);
+  assert.equal(analyse({}).views.ampel.headline, 'Keine Ampel');
+});
+
+test('Zuckerwürfel-Ansicht zeigt auch kleine Mengen, ohne Daten „Keine Angabe“', () => {
+  assert.equal(analyse({ nutriments: { sugars_100g: 0 } }).views.zucker.headline, 'Kein Zucker');
+  assert.equal(analyse({ nutriments: { sugars_100g: 2 } }).views.zucker.headline, 'Unter 1 Würfelzucker');
+  assert.equal(analyse({ nutriments: {} }).views.zucker.headline, 'Keine Angabe');
+  assert.equal(analyse(fx('3017620422003')).views.zucker.cubes, 75);
+});
+
+test('Zusatzstoffe-Ansicht: Namen, Warnstoffe rot, unbekannte Liste ≠ „keine“', () => {
+  const v = analyse({ additives_tags: ['en:e951', 'en:e330', 'en:e322i', 'en:e999'] }).views.zusatz;
+  assert.equal(v.tone, 'red');
+  assert.deepEqual(v.items.map(i => i.name), ['Aspartam', 'Citronensäure', 'Lecithine', null]);
+  assert.equal(analyse({ additives_tags: [] }).views.zusatz.headline, 'Keine Zusatzstoffe');
+  assert.equal(analyse({}).views.zusatz.headline, 'Keine Angabe');
+  assert.equal(analyse(fx('5449000000996')).views.zusatz.tone, 'orange', 'E150d ist erklärt, aber kein Warnstoff');
+});

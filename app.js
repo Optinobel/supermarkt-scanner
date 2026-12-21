@@ -92,7 +92,48 @@
     return parts.length ? `<div class="mini">${parts.join('')}</div>` : '';
   }
 
+  // ---------- Ansichten (Tabs): Fazit · Ampel · Zuckerwürfel · Zusatzstoffe ----------
+  const TABS = [['fazit', 'Fazit'], ['ampel', 'Ampel'], ['zucker', 'Zuckerwürfel'], ['zusatz', 'Zusatzstoffe']];
+  let mode = TABS.some(t => t[0] === store.get('mode')) ? store.get('mode') : 'fazit';
+  const LEVEL_TXT = { low: 'niedrig', mid: 'mittel', high: 'hoch' };
+  const gram = v => v.toLocaleString('de-DE', { maximumFractionDigits: v < 10 ? 1 : 0 }) + ' g';
+  const tabBar = id => `<div class="tabs" id="${id}" role="tablist">${TABS.map(([k, t]) => `<button role="tab" data-mode="${k}" aria-selected="${k === mode}">${t}</button>`).join('')}</div>`;
+  function setMode(m) {
+    mode = m; store.set('mode', m);
+    document.querySelectorAll('.tabs [data-mode]').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m));
+    anchors.forEach((an, code) => { if (an.res?.status === 'ok') renderCard(an, code); });
+    if ($('sheet').open && detailCode) renderDetail(detailCode);
+  }
+  // Kopf (Überschrift, Text, Farbe) der aktuellen Ansicht
+  const viewHead = a => mode === 'fazit' ? { headline: a.headline, sub: a.sub, tone: a.tone } : a.views[mode];
+  function cubesHtml(n, max) {
+    if (n === null || n < 1) return '';
+    const shown = Math.min(n, max);
+    return `<div class="cubes" role="img" aria-label="${n} Würfelzucker">${'<i></i>'.repeat(shown)}${n > max ? `<em>+${n - max}</em>` : ''}</div>`;
+  }
+  // Kompakter Inhalt für die Live-Karte
+  function cardBody(a) {
+    const v = a.views;
+    if (mode === 'ampel') return `<div class="lights">${v.ampel.lights.map(l => `<span class="lt ${l.level || 'na'}"><small>${esc(l.label)}</small>${l.value === null ? '–' : gram(l.value)}</span>`).join('')}</div>`;
+    if (mode === 'zucker') return cubesHtml(v.zucker.cubes, 24) + `<div class="sub">${esc(v.zucker.sub)}</div>`;
+    if (mode === 'zusatz') return v.zusatz.items.length ? `<div class="enums">${v.zusatz.items.slice(0, 8).map(i => `<span class="${i.warn ? 'warn' : ''}">${esc(i.e)}</span>`).join('')}${v.zusatz.items.length > 8 ? `<span>+${v.zusatz.items.length - 8}</span>` : ''}</div>` : `<div class="sub">${esc(v.zusatz.sub)}</div>`;
+    return `<div class="sub">${esc(a.sub)}</div>${kpiMini(a.kpi)}`;
+  }
+  // Ausführlicher Inhalt für die Detailansicht
+  function detailBody(a) {
+    const v = a.views;
+    if (mode === 'ampel') {
+      const lim = AMPEL[a.kpi.per === '100 ml' ? 'drink' : 'food'];
+      return `<table class="amp"><tbody>${v.ampel.lights.map(l => `<tr><th>${esc(l.label)}</th><td>${l.value === null ? 'keine Angabe' : gram(l.value) + ' / ' + a.kpi.per}</td><td><span class="lt ${l.level || 'na'}">${l.level ? LEVEL_TXT[l.level] : '–'}</span></td></tr>`).join('')}</tbody></table>
+        <p class="basis">Grenzen je ${a.kpi.per} (niedrig bis / hoch ab über): ${v.ampel.lights.map(l => `${esc(l.label)} ${lim[l.key].map(x => x.toLocaleString('de-DE')).join(' / ')} g`).join(' · ')}. In Deutschland gibt es keine Pflicht-Ampel; das Schema stammt von der britischen Lebensmittelbehörde FSA.</p>`;
+    }
+    if (mode === 'zucker') return cubesHtml(v.zucker.cubes, 150) + `<p class="basis">Zum Vergleich: Die WHO rät zu höchstens ${REF.sugarWHO} g freiem Zucker am Tag (≈ ${Math.round(REF.sugarWHO / REF.cube)} Würfel). Angegeben ist der Gesamtzucker, natürlicher Zucker (z. B. aus Milch oder Obst) zählt mit.</p>`;
+    if (mode === 'zusatz') return v.zusatz.items.length ? `<ul class="facts">${v.zusatz.items.map(i => `<li class="${i.warn ? 'hi' : i.note ? '' : 'good'}"><b>${esc(i.e)}${i.name ? ' – ' + esc(i.name) : ''}</b>${esc(i.note ? i.note.replace(/^[^–]*– /, '') : i.name ? 'zugelassener Zusatzstoff' : 'Name nicht hinterlegt')}</li>`).join('')}</ul>` : '';
+    return `${kpiBlock(a.kpi)}<ul class="facts">${a.facts.filter(f => f.title !== a.headline).map(f => `<li class="${f.tone === 'good' ? 'good' : f.score >= 60 ? 'hi' : ''}"><b>${esc(f.title)}</b>${esc(f.text)}</li>`).join('')}</ul>`;
+  }
+
   // ---------- Detailansicht ----------
+  let detailCode = null;
   function rankOf(code) {
     if (shelf.length < 3) return '';
     const i = ranked().findIndex(s => s.code === code);
@@ -113,12 +154,18 @@
       body.innerHTML = `<h2>Keine Verbindung</h2><p>Open Food Facts ist gerade nicht erreichbar. Im Supermarkt ist der Empfang oft schwach – einfach gleich nochmal versuchen.</p>`;
       return;
     }
-    const a = res.a, r = rankOf(c);
+    detailCode = code;
+    renderDetail(code);
+  }
+  function renderDetail(code) {
+    const res = products.get(normalize(code));
+    if (res?.status !== 'ok') return;
+    const body = $('sheetbody'), c = res.code, a = res.a, r = mode === 'fazit' ? rankOf(c) : '', h = viewHead(a);
     body.innerHTML = `
       <div class="head">${a.image ? `<img src="${esc(a.image)}" alt="" onerror="this.remove()">` : ''}<div><h2>${esc(a.name)}</h2><small>${esc(a.brand)} · EAN ${esc(c)}</small></div></div>
-      <div class="hero ${esc(a.tone)}">${r ? `<small>${esc(r)}</small>` : ''}<b>${esc(a.headline)}</b>${esc(a.sub)}</div>
-      ${kpiBlock(a.kpi)}
-      <ul class="facts">${a.facts.filter(f => f.title !== a.headline).map(f => `<li class="${f.tone === 'good' ? 'good' : f.score >= 60 ? 'hi' : ''}"><b>${esc(f.title)}</b>${esc(f.text)}</li>`).join('')}</ul>
+      ${tabBar('dtabs')}
+      <div class="hero ${esc(h.tone)}">${r ? `<small>${esc(r)}</small>` : ''}<b>${esc(h.headline)}</b>${esc(h.sub)}</div>
+      ${detailBody(a)}
       <p class="basis">Datenbasis: ${esc(a.basis.join(' · ') || 'keine Nährwerte')}. Quelle: <a href="${OFF}/product/${encodeURIComponent(c)}" target="_blank" rel="noopener">Open Food Facts</a> (ODbL), von Freiwilligen gepflegt – Angaben auf der Packung haben Vorrang.</p>`;
   }
 
@@ -205,7 +252,7 @@
   let lastGrab = 0;
   function tick(now) {
     if (!loopOn) return;
-    if (frozen) { requestAnimationFrame(tick); return; }
+    if (frozen) { layout(frozenAt); requestAnimationFrame(tick); return; }   // Zeit steht still, Platzierung läuft weiter
     if (workerReady && !busy && video.videoWidth && now - lastGrab > 90) {
       lastGrab = now;
       const vw = video.videoWidth, vh = video.videoHeight;
@@ -254,12 +301,10 @@
   }
 
   function fill(an, code, res) {
-    an.filled = true; an.status = res.status;
+    an.filled = true; an.status = res.status; an.res = res;
     const el = an.el;
     if (res.status === 'ok') {
-      const a = res.a, r = rankOf(code);
-      el.className = 'ov ' + a.tone;
-      el.innerHTML = `${r ? '<span class="rank">Auffälligstes im Regal</span>' : ''}<div class="name">${esc(a.name)}${a.brand ? ' · ' + esc(a.brand) : ''}</div><div class="hl">${esc(a.headline)}</div><div class="sub">${esc(a.sub)}</div>${kpiMini(a.kpi)}`;
+      renderCard(an, code);
       refreshRanks();
     } else if (res.status === 'missing') {
       el.className = 'ov grey';
@@ -268,6 +313,13 @@
       el.className = 'ov grey';
       el.innerHTML = '<div class="name">EAN ' + esc(code) + '</div><div class="hl">Kein Netz</div><div class="sub">Open Food Facts nicht erreichbar – neuer Versuch beim nächsten Scan.</div>';
     }
+  }
+
+  function renderCard(an, code) {
+    const a = an.res.a, h = viewHead(a), r = rankOf(code);
+    const keep = ['stale', 'compact', 'below'].filter(c => an.el.classList.contains(c));
+    an.el.className = ['ov', h.tone, ...keep].join(' ');
+    an.el.innerHTML = `${r ? '<span class="rank">Auffälligstes im Regal</span>' : ''}<div class="name">${esc(a.name)}${a.brand ? ' · ' + esc(a.brand) : ''}</div><div class="hl">${esc(h.headline)}</div>${cardBody(a)}`;
   }
 
   // Nur das auffälligste Produkt trägt das Abzeichen
@@ -290,34 +342,47 @@
       an.x += (an.tx - an.x) * 0.45; an.y += (an.ty - an.y) * 0.45;
       live.push(an);
     });
-    // die jüngsten zuerst; höchstens 4 gleichzeitig, Rest ausblenden
+    // höchstens 4 gleichzeitig (die zuletzt gesehenen), Rest ausblenden
     live.sort((a, b) => b.seen - a.seen);
+    live.slice(4).forEach(an => { an.el.style.opacity = 0; an.el.style.pointerEvents = 'none'; });
+    const shown = live.slice(0, 4).sort((a, b) => a.y - b.y || a.x - b.x);   // stabil von oben nach unten
+    const compact = shown.length > 1;
+    const minTop = 56, maxBottom = H - 140;
+    const hits = (r, list) => list.some(p => r.l < p.l + p.w + 6 && r.l + r.w + 6 > p.l && r.t < p.t + p.h + 6 && r.t + r.h + 6 > p.t);
     const placed = [];
-    const scale = live.length > 1 ? 0.86 : 1;
-    live.forEach((an, i) => {
+    shown.forEach(an => {
       const el = an.el;
-      if (i >= 4) { el.style.opacity = 0; return; }
-      el.style.opacity = '';
-      const w = el.offsetWidth * scale, h = el.offsetHeight * scale;
-      let left = Math.max(8, Math.min(W - w - 8, an.x - w / 2));
-      let top = an.y - h - 26;
-      const minTop = 56;
-      if (top < minTop) top = Math.min(H - h - 80, an.y + 26);
-      for (const p of placed) {   // einfache Kollisionsvermeidung
-        if (left < p.l + p.w && left + w > p.l && top < p.t + p.h && top + h > p.t) top = p.t + p.h + 8;
+      el.style.opacity = ''; el.style.pointerEvents = '';
+      el.classList.toggle('compact', compact);
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const left = Math.max(8, Math.min(W - w - 8, an.x - w / 2));
+      const clampT = t => Math.max(minTop, Math.min(maxBottom - h, t));
+      // Kandidaten: über dem Barcode, darunter, dann links/rechts daneben, zuletzt unter die letzte Karte stapeln
+      const cands = [
+        { l: left, t: clampT(an.y - h - 22), below: false },
+        { l: left, t: clampT(an.y + 22), below: true },
+        { l: 8, t: clampT(an.y - h / 2), below: false },
+        { l: W - w - 8, t: clampT(an.y - h / 2), below: false },
+      ].map(c => ({ ...c, w, h }));
+      let pick = cands.find(c => !hits(c, placed));
+      if (!pick) {
+        const t = clampT(Math.max(...placed.map(p => p.t + p.h + 8)));
+        pick = { ...cands[0], t, below: t > an.y };
       }
-      top = Math.max(minTop, Math.min(H - h - 80, top));
-      placed.push({ l: left, t: top, w, h });
-      el.style.setProperty('--px', Math.max(18, Math.min(w / scale - 18, (an.x - left) / scale)) + 'px');
-      el.style.transform = `translate(${left}px,${top}px) scale(${scale})`;
-      el.style.transformOrigin = '0 0';
+      placed.push(pick);
+      el.classList.toggle('below', pick.below);
+      el.style.setProperty('--px', Math.max(18, Math.min(w - 18, an.x - pick.l)) + 'px');
+      el.style.transform = `translate(${pick.l}px,${pick.t}px)`;
     });
   }
+
 
   // ---------- Bedienung ----------
   $('go').addEventListener('click', startCamera);
   $('close').addEventListener('click', stopCamera);
   $('freeze').addEventListener('click', () => setFrozen(!frozen));
+  $('scantabs').outerHTML = tabBar('scantabs');
+  document.addEventListener('click', e => { const b = e.target.closest('.tabs [data-mode]'); if (b) setMode(b.dataset.mode); });
   $('torch').addEventListener('click', async e => {
     const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
     try { await track.applyConstraints({ advanced: [{ torch: on }] }); e.currentTarget.setAttribute('aria-pressed', on); } catch { /* nicht unterstützt */ }

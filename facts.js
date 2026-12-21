@@ -29,6 +29,37 @@ const NOTABLE = {
   e129: 'Allurarot AC – Azofarbstoff mit Warnhinweis-Pflicht',
 };
 
+// Deutsche Namen gängiger Zusatzstoffe (Lebensmittelzusatzstoff-Verordnung / EU-Liste)
+const ADDITIVE_NAMES = {
+  e100: 'Kurkumin', e101: 'Riboflavin', e120: 'Karmin', e150a: 'Zuckerkulör', e150c: 'Ammoniak-Zuckerkulör', e150d: 'Ammoniumsulfit-Zuckerkulör',
+  e160a: 'Carotine', e160c: 'Paprikaextrakt', e162: 'Betanin (Rote-Bete-Rot)', e170: 'Calciumcarbonat', e171: 'Titandioxid',
+  e200: 'Sorbinsäure', e202: 'Kaliumsorbat', e211: 'Natriumbenzoat', e220: 'Schwefeldioxid', e223: 'Natriummetabisulfit',
+  e249: 'Kaliumnitrit', e250: 'Natriumnitrit', e252: 'Kaliumnitrat', e270: 'Milchsäure', e290: 'Kohlendioxid', e296: 'Äpfelsäure',
+  e300: 'Ascorbinsäure (Vitamin C)', e301: 'Natriumascorbat', e306: 'Tocopherol (Vitamin E)', e322: 'Lecithine', e325: 'Natriumlactat',
+  e330: 'Citronensäure', e331: 'Natriumcitrate', e332: 'Kaliumcitrate', e334: 'Weinsäure', e338: 'Phosphorsäure',
+  e339: 'Natriumphosphate', e340: 'Kaliumphosphate', e341: 'Calciumphosphate', e401: 'Natriumalginat', e406: 'Agar-Agar',
+  e407: 'Carrageen', e410: 'Johannisbrotkernmehl', e412: 'Guarkernmehl', e414: 'Gummi arabicum', e415: 'Xanthan',
+  e420: 'Sorbit', e422: 'Glycerin', e440: 'Pektine', e450: 'Diphosphate', e451: 'Triphosphate', e452: 'Polyphosphate',
+  e460: 'Cellulose', e466: 'Carboxymethylcellulose', e471: 'Mono- und Diglyceride von Speisefettsäuren',
+  e500: 'Natriumcarbonate', e501: 'Kaliumcarbonate', e503: 'Ammoniumcarbonate', e509: 'Calciumchlorid',
+  e575: 'Glucono-delta-Lacton', e621: 'Mononatriumglutamat', e627: 'Dinatriumguanylat', e631: 'Dinatriuminosinat',
+  e635: 'Dinatrium-5′-ribonukleotid', e901: 'Bienenwachs', e903: 'Carnaubawachs', e904: 'Schellack', e920: 'L-Cystein',
+  e941: 'Stickstoff', e950: 'Acesulfam K', e951: 'Aspartam', e952: 'Cyclamat', e954: 'Saccharin', e955: 'Sucralose',
+  e960: 'Steviolglycoside', e965: 'Maltit', e967: 'Xylit', e1103: 'Invertase', e1422: 'Acetyliertes Distärkeadipat', e1442: 'Hydroxypropyldistärkephosphat',
+};
+const additiveName = id => ADDITIVE_NAMES[id] || ADDITIVE_NAMES[id.replace(/[a-z]+$/, '')] || ADDITIVE_NAMES[id.replace(/(\d)[ivx]+$/, '$1')] || null;
+
+// Stoffe mit Warnhinweis-Pflicht, EU-Verbot oder IARC-/EFSA-Bewertung → Ansicht „Zusatzstoffe“ wird rot
+const WARN = ['e171', 'e951', 'e249', 'e250', 'e252', 'e102', 'e110', 'e129'];
+
+// Ampel nach dem britischen FSA-Schema (Front-of-Pack, g pro 100 g bzw. 100 ml).
+// [niedrig bis einschließlich, hoch ab über]. Getränke haben eigene Grenzen.
+const AMPEL = {
+  food:  { fat: [3, 17.5], 'saturated-fat': [1.5, 5], sugars: [5, 22.5], salt: [0.3, 1.5] },
+  drink: { fat: [1.5, 8.75], 'saturated-fat': [0.75, 2.5], sugars: [2.5, 11.25], salt: [0.3, 0.75] },
+};
+const AMPEL_LABEL = { fat: 'Fett', 'saturated-fat': 'Ges. Fett', sugars: 'Zucker', salt: 'Salz' };
+
 const num = v => (v === undefined || v === null || v === '' || isNaN(+v)) ? null : +v;
 const de = (v, d = 0) => v.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: 0 });
 const r1 = v => de(v, v < 10 ? 1 : 0);
@@ -166,6 +197,50 @@ function analyse(p) {
     headline = 'Kaum Daten'; sub = 'Für dieses Produkt fehlen Nährwerte in Open Food Facts.'; tone = 'grey';
   }
 
+  // ---------- Ansichten (Tabs) ----------
+  const isDrink = pack?.unit === 'ml';
+  const lim = AMPEL[isDrink ? 'drink' : 'food'];
+  const lights = Object.keys(lim).map(k => {
+    const v = num(n[k + '_100g']);
+    const [lo, hi] = lim[k];
+    return { key: k, label: AMPEL_LABEL[k], value: v, level: v === null ? null : v <= lo ? 'low' : v > hi ? 'high' : 'mid' };
+  });
+  const cnt = l => lights.filter(x => x.level === l).length;
+  const known = lights.filter(x => x.level).length;
+  const ampel = known === 0
+    ? { headline: 'Keine Ampel', sub: 'Für dieses Produkt fehlen die Nährwerte.', tone: 'grey', lights }
+    : {
+      headline: cnt('high') ? `${cnt('high')}× Rot` : cnt('mid') ? `${cnt('mid')}× Gelb` : 'Alles grün',
+      sub: `Ampel nach britischem FSA-Schema, je ${isDrink ? '100 ml' : '100 g'}${known < 4 ? ` (${4 - known} Wert${4 - known > 1 ? 'e' : ''} fehlt)` : ''}.`,
+      tone: cnt('high') ? 'red' : cnt('mid') ? 'orange' : 'green', lights,
+    };
+
+  let zucker;
+  if (sug === null) zucker = { headline: 'Keine Angabe', sub: 'Zuckergehalt fehlt in Open Food Facts.', tone: 'grey', cubes: null };
+  else {
+    const total = sug * mult, cubes = total / REF.cube;
+    const where = pack ? `in dieser Packung (${de(pack.amount)} ${pack.unit})` : `in 100 ${isDrink ? 'ml' : 'g'}`;
+    const sl = lights.find(x => x.key === 'sugars').level;
+    zucker = {
+      headline: total === 0 ? 'Kein Zucker' : cubes < 1 ? 'Unter 1 Würfelzucker' : `${de(Math.round(cubes))} Würfelzucker`,
+      sub: `${r1(total)} g Zucker ${where}. 1 Stück ≈ ${REF.cube} g.`,
+      tone: sl === 'high' ? 'red' : sl === 'mid' ? 'orange' : 'green',
+      cubes: Math.round(cubes),
+    };
+  }
+
+  let zusatz;
+  if (!Array.isArray(p.additives_tags)) zusatz = { headline: 'Keine Angabe', sub: 'Zutatenliste in Open Food Facts noch nicht ausgewertet.', tone: 'grey', items: [] };
+  else {
+    const items = adds.map(id => ({ e: id.toUpperCase(), name: additiveName(id), note: NOTABLE[id] || null, warn: WARN.includes(id) }));
+    zusatz = {
+      headline: items.length ? `${de(items.length)} Zusatzstoff${items.length === 1 ? '' : 'e'}` : 'Keine Zusatzstoffe',
+      sub: items.length ? items.map(i => i.e).join(', ') : 'Laut Zutatenliste keine E-Nummern.',
+      tone: items.some(i => i.warn) ? 'red' : items.length >= 3 || notable.length ? 'orange' : 'green',
+      items,
+    };
+  }
+
   return {
     name: productName(p),
     brand: (p.brands || '').split(',')[0].trim(),
@@ -173,6 +248,7 @@ function analyse(p) {
     severity, rank, tone, headline, sub,
     facts: [...bad, ...goodF],
     basis,
+    views: { ampel, zucker, zusatz },
     kpi: {   // Kennzahlen für Steckbrief und Karte – jeweils null, wenn die Daten fehlen
       kcal100: kcal === null ? null : Math.round(kcal),
       kcalPack: kcal !== null && pack ? Math.round(kcal * mult) : null,
@@ -190,4 +266,4 @@ const OFF_FIELDS = [
   'nova_group', 'additives_tags', 'ingredients_n', 'ingredients_analysis_tags', 'image_front_small_url',
 ].join(',');
 
-if (typeof module !== 'undefined') module.exports = { analyse, OFF_FIELDS, REF };
+if (typeof module !== 'undefined') module.exports = { analyse, OFF_FIELDS, REF, AMPEL };

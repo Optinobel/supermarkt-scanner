@@ -81,6 +81,24 @@ try {
   await page.click('#freeze');
   check(!(await page.$eval('#cam', v => v.paused)) && (await page.textContent('#freeze')) === 'Freeze', 'Weiter: Kamera läuft wieder');
 
+  // Tabs: alle Karten schalten gemeinsam um
+  const hl = () => page.$$eval('.ov .hl', l => l.map(x => x.textContent).sort());
+  await page.click('#scantabs [data-mode="ampel"]');
+  check(JSON.stringify(await hl()) === JSON.stringify(['1× Gelb', '3× Rot', '3× Rot']), 'Tab Ampel: Cola 1× Gelb, Creme und Marzipan 3× Rot');
+  check(await page.$$eval('.ov .lt', l => l.length) === 12, 'Tab Ampel: 4 Ampelfelder pro Karte');
+  await page.click('#scantabs [data-mode="zucker"]');
+  check(await page.$$eval('.ov .cubes', l => l.length) === 3, 'Tab Zuckerwürfel: Würfel-Grafik auf jeder Karte');
+  await page.click('#scantabs [data-mode="zusatz"]');
+  check(JSON.stringify(await hl()) === JSON.stringify(['1 Zusatzstoff', '1 Zusatzstoff', '2 Zusatzstoffe']), 'Tab Zusatzstoffe: Anzahl je Produkt');
+  await page.click('.ov >> nth=0');
+  await page.waitForSelector('#dtabs [data-mode="zusatz"][aria-selected="true"]');
+  check(true, 'Detailansicht öffnet im gewählten Tab');
+  await page.click('#dtabs [data-mode="ampel"]');
+  check(await page.$$eval('#sheetbody table.amp tr', l => l.length) === 4, 'Detail-Tab Ampel: Tabelle mit 4 Werten');
+  check(await page.$eval('#scantabs [data-mode="ampel"]', b => b.getAttribute('aria-selected')) === 'true', 'Tab-Wechsel im Detail gilt auch für den Scanner');
+  await page.click('#sheet [data-close]');
+  await page.click('#scantabs [data-mode="fazit"]');
+
   const badge = await page.$$eval('.ov .rank', els => els.map(e => e.parentElement.querySelector('.hl').textContent));
   check(badge.length === 1 && badge[0] === '75 Würfelzucker', 'Abzeichen hängt am auffälligsten Produkt');
 

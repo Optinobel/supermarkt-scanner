@@ -16,6 +16,10 @@ Mobile Web-App fürs iPhone: Kamera am Regal entlangführen. Jeder erkannte Barc
 - **„Dein Regal“:** Alle gescannten Produkte als Rangliste. Gewertet wird die Summe aller Befunde; das Produkt an der Spitze bekommt das Abzeichen „Auffälligstes im Regal“.
 - Detailansicht mit allen Fakten, Datenbasis und Link zu Open Food Facts. Bei unbekannten Produkten gibt es einen Link zum Eintragen.
 - **Steckbrief** in jeder Karte und Detailansicht: kcal pro Packung, Nutri-Score-Skala A–E, Verarbeitungs-Leiste (NOVA 1–4).
+- **Tabs Fazit / Ampel / Zuckerwürfel / Zusatzstoffe:** Alle Karten schalten gemeinsam um, ebenso die Detailansicht.
+  - *Ampel:* Fett, gesättigte Fette, Zucker und Salz nach dem britischen FSA-Schema, für Getränke mit eigenen Grenzen. Fehlende Werte werden genannt.
+  - *Zuckerwürfel:* Würfel-Grafik für die ganze Packung.
+  - *Zusatzstoffe:* E-Nummern mit deutschem Namen. Rot nur bei Stoffen mit Warnhinweis, Verbot oder IARC-/EFSA-Bewertung.
 - **Freeze-Knopf:** Bild anhalten, die Karten bleiben stehen und lassen sich in Ruhe antippen.
 - Barcode-Nummer per Hand eingeben, Taschenlampe (wo unterstützt), Bildschirm bleibt an (Wake Lock), Offline-Hülle per Service Worker, Antworten werden 7 Tage gecacht. Installierbar über „Zum Home-Bildschirm“.
 

@@ -15,7 +15,7 @@ Mobile Web-App (Deutsch) für das iPhone. Man schwenkt die Kamera übers Regal, 
 |---|---|
 | `index.html`, `style.css` | Oberfläche (Startseite, Scanner, Dialoge) |
 | `app.js` | Kamera, Scan-Schleife, Overlay-Platzierung, Open-Food-Facts-Abruf + Cache, Regal-Liste, Selbsttest |
-| `facts.js` | **Fakten-Engine**: OFF-Produkt → Aussagen. Reine Funktion `analyse(product)`, kein DOM, kein Netz |
+| `facts.js` | **Fakten-Engine**: OFF-Produkt → Aussagen, Kennzahlen (`kpi`) und Tab-Ansichten (`views`: Ampel, Zucker, Zusatzstoffe). Reine Funktion `analyse(product)`, kein DOM, kein Netz |
 | `scan-worker.js` + `vendor/` | Barcode-Erkennung (zxing-wasm 3.1.8) im Web Worker |
 | `sw.js`, `manifest.webmanifest` | Offline-Hülle, Home-Bildschirm |
 | `tests/` | Selbsttests (siehe unten), `fixtures/` = echte OFF-Antworten |

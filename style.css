@@ -45,6 +45,12 @@ h1{font-size:clamp(36px,10vw,52px);line-height:1.02;font-weight:900;margin:22px 
 .ov.red{background:var(--red)}.ov.orange{background:var(--orange)}.ov.green{background:var(--green)}.ov.grey{background:var(--grey)}
 .ov.loading{background:#000c;border:1px solid #fff5}
 .ov.stale{opacity:.45}
+.ov.compact{width:min(47vw,210px);padding:9px 10px 10px;border-radius:14px}
+.ov.compact .hl{font-size:clamp(20px,5.6vw,26px)}
+.ov.compact .sub,.ov.compact .mini span:first-child{display:none}
+.ov.compact .lights{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ov.compact .cubes i{width:10px;height:10px}
+.ov.below::after{bottom:auto;top:-9px}
 .ov::after{content:"";position:absolute;left:var(--px,50%);bottom:-9px;width:18px;height:18px;margin-left:-9px;background:inherit;transform:rotate(45deg);border-radius:3px}
 .ov .name{font-size:13px;font-weight:700;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ov .hl{font-size:clamp(28px,8.4vw,38px);line-height:1.02;font-weight:900;letter-spacing:-.02em;margin:2px 0 4px}
@@ -79,6 +85,33 @@ dialog h2{margin:0;font-size:26px;line-height:1.1;font-weight:900}
 
 .ghostdark{width:100%;margin-top:8px;background:#222;color:#ddd;font-weight:500}
 #diaglist li[data-ok="1"]::before{background:var(--green)}#diaglist li[data-ok="0"]::before{background:var(--red)}#diaglist li:not([data-ok])::before{background:#bbb}
+/* Tabs */
+.tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:#0009;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.tabs button{flex:1 1 auto;min-height:40px;padding:0 6px;border-radius:10px;background:transparent;color:#fff;font-size:13px;font-weight:700;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--tag);color:var(--ink)}
+#scantabs{position:absolute;left:12px;right:12px;bottom:calc(80px + var(--safe-b))}
+dialog .tabs{background:#eee;margin:0 0 12px;backdrop-filter:none}
+dialog .tabs button{color:var(--ink);font-size:12.5px;padding:0 4px}
+/* Ampel */
+.lights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px}
+.lt{display:block;border-radius:8px;padding:4px 5px;font-weight:900;font-size:14px;color:#111;text-align:center;line-height:1.15}
+.lt small{display:block;font-size:10px;font-weight:700}
+.lt.low{background:#7ed957}.lt.mid{background:#ffcc33}.lt.high{background:#ff4d4d;color:#fff}.lt.na{background:#ffffff55;color:#fff}
+.ov .lt{box-shadow:0 0 0 1.5px #fff}
+table.amp{width:100%;border-collapse:collapse;margin-bottom:4px}
+.amp th,.amp td{padding:10px 4px;border-bottom:1px solid #eee;text-align:left;font-size:16px}
+.amp td:last-child{text-align:right}.amp td:last-child .lt{display:inline-block;min-width:72px}
+.amp .lt.na{background:#ddd;color:#555}
+/* Zuckerwürfel */
+.cubes{display:flex;flex-wrap:wrap;gap:3px;align-items:center;margin:6px 0 4px}
+.cubes i{width:14px;height:14px;border-radius:3px;background:#fff;box-shadow:inset -2px -2px 0 #0002}
+.cubes em{font-style:normal;font-weight:900;margin-left:4px}
+dialog .cubes{gap:4px;margin:4px 0 8px}
+dialog .cubes i{width:18px;height:18px;background:#fff;border:1.5px solid #bbb;box-shadow:inset -3px -3px 0 #0001}
+/* Zusatzstoffe */
+.enums{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.enums span{background:#fff3;border-radius:6px;padding:2px 7px;font-size:13px;font-weight:700}
+.enums span.warn{background:#fff;color:var(--red)}
 /* Kennzahlen */
 .ns{display:inline-flex;gap:2px;vertical-align:middle}
 .ns i{font-style:normal;font-weight:900;width:30px;height:30px;display:grid;place-items:center;color:#fff;border-radius:6px;opacity:.35;font-size:15px}
