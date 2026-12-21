@@ -149,6 +149,14 @@ try {
   await page.click('#torch'); await until(() => window.torch.lit); await page.click('#close');
   check(!(await lit()) && await page.$eval('#cam', v => v.srcObject === null) && await page.isVisible('#go'), 'Ende: Kamera und Licht sind aus');
 
+  // Alte Version erkennt eine neuere auf dem Server und lädt genau einmal neu
+  const p2 = await ctx.newPage(); let loads = 0;
+  p2.on('load', () => loads++);
+  await p2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await p2.route('**/sw.js*', r => r.fulfill({ contentType: 'text/javascript', body: "const V = 'scanner-v99';" }));
+  await p2.goto(base); await p2.waitForURL('**/?v=99', { timeout: 5000 }).catch(() => {}); await p2.waitForTimeout(1000);
+  check(p2.url().endsWith('?v=99') && loads === 2, 'Update: alte Version lädt sich einmal neu');
+
   check(errors.length === 0, 'Keine JavaScript-Fehler' + (errors.length ? ': ' + errors.join(' | ') : ''));
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
 } finally {

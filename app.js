@@ -4,8 +4,19 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const OFF = 'https://world.openfoodfacts.org';
   const DAY = 864e5;
-  const VERSION = '7';   // mit dem Cache-Namen in sw.js hochzählen (ein Test prüft das)
-  $('version').textContent = 'Version ' + VERSION;
+  const VERSION = '8';   // zusammen mit sw.js und den ?v= in index.html hochzählen (ein Test prüft das)
+  if ($('version')) $('version').textContent = 'Version ' + VERSION;
+
+  // Läuft noch eine alte Version (Safari und Home-Bildschirm behalten Seiten lange)? Dann neu laden.
+  // Nie während des Scannens oder in einem offenen Fenster, und je Version höchstens einmal.
+  async function checkUpdate() {
+    try {
+      const txt = await (await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' })).text();
+      const neu = +(/scanner-v(\d+)/.exec(txt)?.[1] || 0);
+      const idle = !$('start').hidden && !document.querySelector('dialog[open]') && !$('ean').value;
+      if (neu > +VERSION && idle && new URLSearchParams(location.search).get('v') !== String(neu)) location.replace('?v=' + neu);
+    } catch { /* offline: egal */ }
+  }
 
   // ---------- Daten: Open Food Facts mit lokalem Cache ----------
   const products = new Map();   // code -> {status, a}
@@ -474,10 +485,12 @@
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && loopOn && !wakeLock) { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
+    if (document.visibilityState === 'visible') checkUpdate();
     if (document.visibilityState === 'hidden') { wakeLock = null; if (torchOn && track) torchCmd(track, false, 200); }
     else if (torchOn) setTorch(false);   // zurück in der App: Licht sicher aus, Kamera frisch
   });
 
+  checkUpdate();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   // Scanner schon vorladen, damit er beim Kamerastart bereit ist
   if (window.Worker) startWorker();
