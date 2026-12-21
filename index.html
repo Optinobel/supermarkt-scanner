@@ -39,6 +39,7 @@
   </div>
   <p id="startmsg" class="msg" role="status"></p>
   <p class="fine">Tipp: Auf dem iPhone über „Teilen → Zum Home-Bildschirm“ wie eine App nutzen. Der Scanner liest die EAN-Barcodes auf Produkten und Regaletiketten. Es werden keine Bilder gespeichert oder hochgeladen – nur die Barcode-Nummer geht an Open Food Facts.</p>
+  <button id="diag" class="ghostdark">Selbsttest: Funktioniert alles?</button>
 </main>
 
 <section id="scan" class="screen" hidden>
@@ -53,6 +54,7 @@
 </section>
 
 <dialog id="sheet"><div id="sheetbody"></div><button class="closex" data-close>Schließen</button></dialog>
+<dialog id="diagdlg"><h2>Selbsttest</h2><p class="fine">Prüft, ob dieses Gerät alles für den Scanner mitbringt.</p><ul id="diaglist" class="facts"></ul><button class="closex" data-close>Schließen</button></dialog>
 <dialog id="shelf"><h2>Dein Regal</h2><p class="fine">Alle gescannten Produkte, das Auffälligste zuerst.</p><ol id="shelflist"></ol><button id="clear" class="ghost">Liste leeren</button><button class="closex" data-close>Schließen</button></dialog>
 
 <script src="facts.js"></script>

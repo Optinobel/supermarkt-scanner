@@ -113,12 +113,13 @@
   let capScale = 1;
   const status = t => { $('status').textContent = t; };
 
+  const readyWaiters = [];
   function startWorker() {
     if (worker) return;
     worker = new Worker('scan-worker.js');
     worker.onmessage = ({ data }) => {
-      if (data.type === 'ready') { workerReady = true; status('Kamera langsam am Regal entlangführen'); }
-      else if (data.type === 'error') status('Scanner konnte nicht laden');
+      if (data.type === 'ready') { workerReady = true; readyWaiters.splice(0).forEach(f => f(true)); status('Kamera langsam am Regal entlangführen'); }
+      else if (data.type === 'error') { status('Scanner konnte nicht laden'); readyWaiters.splice(0).forEach(f => f(false)); }
       else if (data.type === 'result') { busy = false; onCodes(data.codes); }
     };
   }
@@ -308,4 +309,33 @@
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   // Scanner schon vorladen, damit er beim Kamerastart bereit ist
   if (window.Worker) startWorker();
+
+  // ---------- Selbsttest (auf dem iPhone im Laden ausführbar) ----------
+  const CHECKS = [
+    ['Sichere Verbindung (https)', async () => window.isSecureContext && location.protocol === 'https:' || 'Kamera geht nur über https'],
+    ['Kamera-Zugriff vom Browser erlaubt', async () => !!navigator.mediaDevices?.getUserMedia || 'Browser bietet keine Kamera an'],
+    ['Barcode-Scanner geladen', () => workerReady || new Promise(res => { readyWaiters.push(ok => res(ok || 'Scanner-Datei lädt nicht')); setTimeout(() => res('Zeitüberschreitung nach 12 s'), 12000); })],
+    ['Fakten-Engine rechnet richtig', async () => {
+      const a = analyse({ product_quantity: 330, product_quantity_unit: 'ml', nutriments: { sugars_100g: 10.6 } });
+      return a.headline === '12 Würfelzucker' || 'erwartet „12 Würfelzucker“, bekommen „' + a.headline + '“';
+    }],
+    ['Open Food Facts erreichbar', async () => {
+      const r = await fetch(`${OFF}/api/v2/product/5449000000996.json?fields=code`, { cache: 'no-store' });
+      return r.ok || 'HTTP ' + r.status;
+    }],
+    ['Lokaler Speicher (Regal-Liste)', async () => { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); return true; }],
+  ];
+  async function runDiag() {
+    const ul = $('diaglist');
+    ul.innerHTML = CHECKS.map(([t]) => `<li><b>${esc(t)}</b>prüfe …</li>`).join('');
+    $('diagdlg').showModal();
+    await Promise.all(CHECKS.map(async ([t, fn], i) => {
+      let r;
+      try { r = await fn(); } catch (e) { r = e.message || String(e); }
+      const li = ul.children[i];
+      li.dataset.ok = r === true ? '1' : '0';
+      li.innerHTML = `<b>${esc(t)}</b>${r === true ? 'in Ordnung' : esc(r)}`;
+    }));
+  }
+  $('diag').addEventListener('click', runDiag);
 }

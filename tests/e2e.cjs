@@ -1,0 +1,86 @@
+// End-to-End-Rauchtest: App starten, Fake-Kamera zeigt ein Regalbild mit 3 Barcodes,
+// Open Food Facts wird aus tests/fixtures/ beantwortet (kein Netz nötig).
+// Start: npm run test:e2e   (braucht Playwright + Chromium)
+'use strict';
+const { chromium } = require('playwright');
+const { createServer } = require('node:http');
+const { readFile, copyFile, mkdtemp } = require('node:fs/promises');
+const { existsSync } = require('node:fs');
+const { join, extname } = require('node:path');
+const { tmpdir } = require('node:os');
+
+(async () => {
+const root = join(__dirname, '..');
+const fixtures = join(root, 'tests/fixtures');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+
+const server = createServer(async (req, res) => {
+  const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
+  if (!path.startsWith(root) || !existsSync(path)) { res.writeHead(404).end(); return; }
+  res.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream' }).end(await readFile(path));
+}).listen(0);
+await new Promise(r => server.listening ? r() : server.once('listening', r));
+const base = `http://localhost:${server.address().port}/`;
+
+// Chromium nimmt eine einzelne JPEG-Datei mit Endung .mjpeg als Kamerabild
+const tmp = await mkdtemp(join(tmpdir(), 'scan-'));
+const cam = join(tmp, 'regal.mjpeg');
+await copyFile(join(fixtures, 'regal.jpg'), cam);
+
+const fails = [];
+const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails.push(msg); };
+
+const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${cam}`] });
+try {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['camera'], isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('https://world.openfoodfacts.org/**', async route => {
+    const code = route.request().url().match(/product\/(\d+)/)?.[1];
+    const file = join(fixtures, `${code}.json`);
+    if (existsSync(file)) await route.fulfill({ contentType: 'application/json', body: await readFile(file) });
+    else await route.fulfill({ status: 404, contentType: 'application/json', body: '{"status":0}' });
+  });
+  await page.route(/fonts\.(googleapis|gstatic)\.com|images\.openfoodfacts\.org/, r => r.abort());
+
+  await page.goto(base);
+  check(await page.isVisible('#go'), 'Startseite zeigt „Kamera starten“');
+
+  // Selbsttest-Seite
+  await page.click('#diag');
+  await page.waitForFunction(() => document.querySelectorAll('#diaglist li[data-ok]').length === 6, null, { timeout: 15000 });
+  const diag = await page.$$eval('#diaglist li', l => l.map(x => [x.dataset.ok, x.querySelector('b').textContent]));
+  const needed = diag.filter(([, t]) => !/https|Kamera-Zugriff/.test(t)); // localhost/Testbrowser: dafür gelten andere Regeln
+  check(needed.every(([ok]) => ok === '1'), 'Selbsttest: ' + diag.map(([ok, t]) => (ok === '1' ? '✓ ' : '✗ ') + t).join(', '));
+  await page.click('#diagdlg [data-close]');
+
+  // Manuelle Eingabe
+  await page.fill('#ean', '5449000000996');
+  await page.click('#manual button');
+  await page.waitForSelector('#sheetbody .hero');
+  check((await page.textContent('#sheetbody .hero b')) === '12 Würfelzucker', 'Manuelle Eingabe: Cola → „12 Würfelzucker“');
+  await page.click('#sheet [data-close]');
+
+  // Kamera-Scan
+  await page.click('#go');
+  await page.waitForFunction(() => document.querySelectorAll('.ov:not(.loading)').length >= 3, null, { timeout: 20000 }).catch(() => {});
+  const cards = await page.$$eval('.ov', els => els.map(e => e.querySelector('.hl')?.textContent));
+  check(cards.length === 3, `Kamera erkennt 3 Barcodes gleichzeitig (gefunden: ${cards.length})`);
+  for (const t of ['75 Würfelzucker', '17 Würfelzucker', '12 Würfelzucker']) check(cards.includes(t), `Einblendung „${t}“`);
+  const badge = await page.$$eval('.ov .rank', els => els.map(e => e.parentElement.querySelector('.hl').textContent));
+  check(badge.length === 1 && badge[0] === '75 Würfelzucker', 'Abzeichen hängt am auffälligsten Produkt');
+
+  await page.click('#shelfbtn');
+  const list = await page.$$eval('#shelflist b', l => l.map(x => x.textContent));
+  check(list[0] === '75 Würfelzucker', 'Regal-Liste: auffälligstes Produkt oben');
+
+  check(errors.length === 0, 'Keine JavaScript-Fehler' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
+} finally {
+  await browser.close();
+  server.close();
+}
+console.log(fails.length ? `\n${fails.length} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
+process.exit(fails.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

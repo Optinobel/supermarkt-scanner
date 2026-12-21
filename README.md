@@ -25,6 +25,10 @@ Die Kamera funktioniert nur über **https**. Es gibt keinen Build-Schritt, der O
 - **Netlify Drop:** Den Ordner auf <https://app.netlify.com/drop> ziehen.
 - **Lokal testen:** `python3 -m http.server 8000` und dann `http://localhost:8000` aufrufen (localhost zählt als sicher).
 
+## Für Entwickler
+
+Grundregeln, Struktur und Arbeitsweise stehen in [`CLAUDE.md`](CLAUDE.md), Ideen in [`docs/IDEEN.md`](docs/IDEEN.md), der Aufbau in [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md). Tests: `npm test` und `npm run test:e2e`. In der App gibt es auf der Startseite einen Selbsttest.
+
 ## Vorbilder und Recherche
 
 | Repo | Was ich übernommen habe |

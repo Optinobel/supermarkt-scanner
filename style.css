@@ -74,4 +74,6 @@ dialog h2{margin:0;font-size:26px;line-height:1.1;font-weight:900}
 #shelflist .dot.red{background:var(--red)}#shelflist .dot.orange{background:var(--orange)}#shelflist .dot.green{background:var(--green)}#shelflist .dot.grey{background:var(--grey)}
 #shelflist b{display:block}#shelflist small{color:#555}
 
+.ghostdark{width:100%;margin-top:8px;background:#222;color:#ddd;font-weight:500}
+#diaglist li[data-ok="1"]::before{background:var(--green)}#diaglist li[data-ok="0"]::before{background:var(--red)}#diaglist li:not([data-ok])::before{background:#bbb}
 @media (prefers-reduced-motion:reduce){.ov{transition:none}}
