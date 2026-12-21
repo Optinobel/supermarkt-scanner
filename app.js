@@ -75,6 +75,23 @@
     $('shelf').showModal();
   }
 
+  // ---------- Kennzahlen: kcal, Nutri-Score-Skala, NOVA-Leiste ----------
+  const NOVA_TXT = ['', 'unverarbeitet', 'verarbeitete Zutat', 'verarbeitet', 'hochverarbeitet'];
+  const nutriScale = (g, cls = 'ns') => g ? `<span class="${cls}" role="img" aria-label="Nutri-Score ${g}">${'ABCDE'.split('').map(l => `<i class="n${l}${l === g ? ' on' : ''}">${l}</i>`).join('')}</span>` : '';
+  function kpiBlock(k) {
+    const rows = [];
+    if (k.kcal100 !== null) rows.push(`<div class="kc"><b>${(k.kcalPack ?? k.kcal100).toLocaleString('de-DE')}</b><span>kcal ${k.kcalPack !== null ? 'pro Packung<br>(' + esc(k.pack) + ')' : '<br>pro ' + k.per}</span>${k.kcalPack !== null ? `<small>${k.kcal100.toLocaleString('de-DE')} kcal pro ${k.per}</small>` : ''}</div>`);
+    if (k.nutri) rows.push(`<div class="kl"><span>Nutri-Score</span>${nutriScale(k.nutri)}</div>`);
+    if (k.nova) rows.push(`<div class="kl"><span>Verarbeitung</span><span class="nova" role="img" aria-label="NOVA ${k.nova} von 4: ${NOVA_TXT[k.nova]}">${[1, 2, 3, 4].map(i => `<i class="v${i}${i <= k.nova ? ' on' : ''}"></i>`).join('')}</span><em>${NOVA_TXT[k.nova]} (NOVA ${k.nova})</em></div>`);
+    return rows.length ? `<div class="kpi">${rows.join('')}</div>` : '';
+  }
+  function kpiMini(k) {
+    const parts = [];
+    if (k.kcal100 !== null) parts.push(`<span><b>${(k.kcalPack ?? k.kcal100).toLocaleString('de-DE')} kcal</b> ${k.kcalPack !== null ? 'pro Packung' : 'pro ' + k.per}</span>`);
+    if (k.nutri) parts.push(nutriScale(k.nutri, 'ns mini'));
+    return parts.length ? `<div class="mini">${parts.join('')}</div>` : '';
+  }
+
   // ---------- Detailansicht ----------
   function rankOf(code) {
     if (shelf.length < 3) return '';
@@ -98,9 +115,10 @@
     }
     const a = res.a, r = rankOf(c);
     body.innerHTML = `
-      <div class="head">${a.image ? `<img src="${esc(a.image)}" alt="">` : ''}<div><h2>${esc(a.name)}</h2><small>${esc(a.brand)} · EAN ${esc(c)}</small></div></div>
+      <div class="head">${a.image ? `<img src="${esc(a.image)}" alt="" onerror="this.remove()">` : ''}<div><h2>${esc(a.name)}</h2><small>${esc(a.brand)} · EAN ${esc(c)}</small></div></div>
       <div class="hero ${esc(a.tone)}">${r ? `<small>${esc(r)}</small>` : ''}<b>${esc(a.headline)}</b>${esc(a.sub)}</div>
-      <ul class="facts">${a.facts.slice(1).map(f => `<li class="${f.tone === 'good' ? 'good' : f.score >= 60 ? 'hi' : ''}"><b>${esc(f.title)}</b>${esc(f.text)}</li>`).join('')}</ul>
+      ${kpiBlock(a.kpi)}
+      <ul class="facts">${a.facts.filter(f => f.title !== a.headline).map(f => `<li class="${f.tone === 'good' ? 'good' : f.score >= 60 ? 'hi' : ''}"><b>${esc(f.title)}</b>${esc(f.text)}</li>`).join('')}</ul>
       <p class="basis">Datenbasis: ${esc(a.basis.join(' · ') || 'keine Nährwerte')}. Quelle: <a href="${OFF}/product/${encodeURIComponent(c)}" target="_blank" rel="noopener">Open Food Facts</a> (ODbL), von Freiwilligen gepflegt – Angaben auf der Packung haben Vorrang.</p>`;
   }
 
@@ -160,6 +178,7 @@
   }
 
   function stopCamera() {
+    if (frozen) setFrozen(false);
     loopOn = false;
     stream?.getTracks().forEach(t => t.stop());
     stream = track = null;
@@ -168,9 +187,25 @@
     $('scan').hidden = true; $('start').hidden = false;
   }
 
+  // Freeze: Bild anhalten, Karten bleiben stehen
+  let frozen = false, frozenAt = 0;
+  function setFrozen(on) {
+    frozen = on;
+    const b = $('freeze');
+    b.setAttribute('aria-pressed', on); b.textContent = on ? 'Weiter' : 'Freeze';
+    $('scan').classList.toggle('frozen', on);
+    if (on) { frozenAt = performance.now(); video.pause(); status('Angehalten – Karten antippen für Details'); }
+    else {
+      const pausedFor = performance.now() - frozenAt;
+      anchors.forEach(an => { an.seen += pausedFor; });   // Pause zählt nicht als „nicht mehr gesehen“
+      video.play().catch(() => {}); status('Kamera langsam am Regal entlangführen');
+    }
+  }
+
   let lastGrab = 0;
   function tick(now) {
     if (!loopOn) return;
+    if (frozen) { requestAnimationFrame(tick); return; }
     if (workerReady && !busy && video.videoWidth && now - lastGrab > 90) {
       lastGrab = now;
       const vw = video.videoWidth, vh = video.videoHeight;
@@ -193,6 +228,7 @@
   }
 
   function onCodes(codes) {
+    if (frozen) return;   // Ergebnis eines Bildes von vor dem Anhalten
     const now = performance.now();
     for (const c of codes) {
       if (!/^\d{8,14}$/.test(c.text)) continue;
@@ -223,7 +259,7 @@
     if (res.status === 'ok') {
       const a = res.a, r = rankOf(code);
       el.className = 'ov ' + a.tone;
-      el.innerHTML = `${r ? '<span class="rank">Auffälligstes im Regal</span>' : ''}<div class="name">${esc(a.name)}${a.brand ? ' · ' + esc(a.brand) : ''}</div><div class="hl">${esc(a.headline)}</div><div class="sub">${esc(a.sub)}</div>`;
+      el.innerHTML = `${r ? '<span class="rank">Auffälligstes im Regal</span>' : ''}<div class="name">${esc(a.name)}${a.brand ? ' · ' + esc(a.brand) : ''}</div><div class="hl">${esc(a.headline)}</div><div class="sub">${esc(a.sub)}</div>${kpiMini(a.kpi)}`;
       refreshRanks();
     } else if (res.status === 'missing') {
       el.className = 'ov grey';
@@ -281,6 +317,7 @@
   // ---------- Bedienung ----------
   $('go').addEventListener('click', startCamera);
   $('close').addEventListener('click', stopCamera);
+  $('freeze').addEventListener('click', () => setFrozen(!frozen));
   $('torch').addEventListener('click', async e => {
     const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
     try { await track.applyConstraints({ advanced: [{ torch: on }] }); e.currentTarget.setAttribute('aria-pressed', on); } catch { /* nicht unterstützt */ }

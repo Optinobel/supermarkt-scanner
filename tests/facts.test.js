@@ -86,3 +86,29 @@ test('Jede Karte nennt ihre Datenbasis', () => {
     assert.ok(analyse(fx(c)).basis.length >= 3, c);
   }
 });
+
+// ---------- Kennzahlen (kcal, Nutri-Score, NOVA) ----------
+
+test('Kennzahlen: kcal pro Packung = kcal/100 g × Menge, Nutri-Score und NOVA übernommen', () => {
+  const k = analyse(fx('3017620422003')).kpi;
+  assert.equal(k.kcal100, 539);
+  assert.equal(k.kcalPack, Math.round(539 * 4));
+  assert.equal(k.pack, '400 g');
+  assert.equal(k.nutri, 'E');
+  assert.equal(k.nova, 4);
+});
+
+test('Kennzahlen: Getränk rechnet pro 100 ml', () => {
+  assert.equal(analyse(fx('5449000000996')).kpi.per, '100 ml');
+});
+
+test('Kennzahlen: fehlende Werte bleiben null statt geraten', () => {
+  const k = analyse({ nutriscore_grade: 'unknown', nova_group: 7 }).kpi;
+  assert.deepEqual([k.kcal100, k.kcalPack, k.nutri, k.nova], [null, null, null, null]);
+});
+
+test('Kennzahlen: ohne Packungsgröße keine kcal pro Packung', () => {
+  const k = analyse({ nutriments: { 'energy-kcal_100g': 250 } }).kpi;
+  assert.equal(k.kcal100, 250);
+  assert.equal(k.kcalPack, null);
+});

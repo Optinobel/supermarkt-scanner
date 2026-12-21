@@ -46,7 +46,7 @@ function productName(p) {
 }
 
 /**
- * @returns {{name, brand, image, severity, tone, headline, sub, facts:[{score,title,text,tone}], basis:string[]}}
+ * @returns {{name, brand, image, severity, rank, tone, headline, sub, facts:[{score,title,text,tone}], basis:string[], kpi}}
  */
 function analyse(p) {
   const n = p.nutriments || {};
@@ -173,6 +173,14 @@ function analyse(p) {
     severity, rank, tone, headline, sub,
     facts: [...bad, ...goodF],
     basis,
+    kpi: {   // Kennzahlen für Steckbrief und Karte – jeweils null, wenn die Daten fehlen
+      kcal100: kcal === null ? null : Math.round(kcal),
+      kcalPack: kcal !== null && pack ? Math.round(kcal * mult) : null,
+      pack: pack ? `${de(pack.amount)} ${pack.unit}` : null,
+      per: pack?.unit === 'ml' ? '100 ml' : '100 g',
+      nutri: /^[a-e]$/.test(ns) ? ns.toUpperCase() : null,
+      nova: [1, 2, 3, 4].includes(nova) ? nova : null,
+    },
   };
 }
 

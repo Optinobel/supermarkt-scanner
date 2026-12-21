@@ -15,6 +15,8 @@ Mobile Web-App fürs iPhone: Kamera am Regal entlangführen. Jeder erkannte Barc
   - Positives genauso: Nutri-Score A, unverarbeitet, kaum Zucker, keine Zusatzstoffe
 - **„Dein Regal“:** Alle gescannten Produkte als Rangliste. Gewertet wird die Summe aller Befunde; das Produkt an der Spitze bekommt das Abzeichen „Auffälligstes im Regal“.
 - Detailansicht mit allen Fakten, Datenbasis und Link zu Open Food Facts. Bei unbekannten Produkten gibt es einen Link zum Eintragen.
+- **Steckbrief** in jeder Karte und Detailansicht: kcal pro Packung, Nutri-Score-Skala A–E, Verarbeitungs-Leiste (NOVA 1–4).
+- **Freeze-Knopf:** Bild anhalten, die Karten bleiben stehen und lassen sich in Ruhe antippen.
 - Barcode-Nummer per Hand eingeben, Taschenlampe (wo unterstützt), Bildschirm bleibt an (Wake Lock), Offline-Hülle per Service Worker, Antworten werden 7 Tage gecacht. Installierbar über „Zum Home-Bildschirm“.
 
 ## Starten

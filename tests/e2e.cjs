@@ -60,6 +60,9 @@ try {
   await page.click('#manual button');
   await page.waitForSelector('#sheetbody .hero');
   check((await page.textContent('#sheetbody .hero b')) === '12 Würfelzucker', 'Manuelle Eingabe: Cola → „12 Würfelzucker“');
+  check((await page.textContent('#sheetbody .kc b')) === '145', 'Steckbrief: 145 kcal pro Packung (44 kcal × 3,3)');
+  check((await page.textContent('#sheetbody .ns i.on')) === 'E', 'Steckbrief: Nutri-Score-Skala mit E hervorgehoben');
+  check(await page.$$eval('#sheetbody .nova i.on', l => l.length) === 4, 'Steckbrief: Verarbeitungs-Leiste NOVA 4');
   await page.click('#sheet [data-close]');
 
   // Kamera-Scan
@@ -68,6 +71,16 @@ try {
   const cards = await page.$$eval('.ov', els => els.map(e => e.querySelector('.hl')?.textContent));
   check(cards.length === 3, `Kamera erkennt 3 Barcodes gleichzeitig (gefunden: ${cards.length})`);
   for (const t of ['75 Würfelzucker', '17 Würfelzucker', '12 Würfelzucker']) check(cards.includes(t), `Einblendung „${t}“`);
+  check(await page.$$eval('.ov .mini b', l => l.some(x => x.textContent === '2.156 kcal')), 'Karte zeigt kcal pro Packung (Creme: 2.156 kcal)');
+
+  // Freeze: Video steht, Karten bleiben auch nach 5 s (sonst nach 4 s weg)
+  await page.click('#freeze');
+  check(await page.$eval('#cam', v => v.paused), 'Freeze hält das Kamerabild an');
+  await page.waitForTimeout(5000);
+  check(await page.$$eval('.ov', l => l.length) === 3, 'Freeze: alle 3 Karten bleiben stehen');
+  await page.click('#freeze');
+  check(!(await page.$eval('#cam', v => v.paused)) && (await page.textContent('#freeze')) === 'Freeze', 'Weiter: Kamera läuft wieder');
+
   const badge = await page.$$eval('.ov .rank', els => els.map(e => e.parentElement.querySelector('.hl').textContent));
   check(badge.length === 1 && badge[0] === '75 Würfelzucker', 'Abzeichen hängt am auffälligsten Produkt');
 
