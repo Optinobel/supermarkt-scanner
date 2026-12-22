@@ -17,7 +17,8 @@ Mobile Web-App (Deutsch) für das iPhone. Man schwenkt die Kamera übers Regal, 
 | `app.js` | Kamera, Scan-Schleife, Overlay-Platzierung, Open-Food-Facts-Abruf + Cache, Regal-Liste, Selbsttest |
 | `facts.js` | **Fakten-Engine**: OFF-Produkt → Aussagen, Kennzahlen (`kpi`) und Tab-Ansichten (`views`: Ampel, Zucker, Zusatzstoffe). Reine Funktion `analyse(product)`, kein DOM, kein Netz |
 | `glossar.js` | **Lexikon**: Erklärung, Risiko, Einordnung und Quelle je Begriff; ordnet Befunde und E-Nummern den Einträgen zu |
-| `scan-worker.js` + `vendor/` | Barcode-Erkennung (zxing-wasm 3.1.8) im Web Worker |
+| `ki.js` | **Packungserkennung per KI** (optional): Anfrage an Claude, strenger Abgleich mit OFF (`abgleich`, reine Funktion), Suche, Fehlertexte |
+| `scan-worker.js` + `vendor/` | Barcode-Erkennung (zxing-wasm 3.1.8) im Web Worker; `vendor/anthropic-sdk.js` (1.24.0) wird erst beim ersten KI-Foto geladen |
 | `sw.js`, `manifest.webmanifest` | Offline-Hülle, Home-Bildschirm |
 | `tests/` | Selbsttests (siehe unten), `fixtures/` = echte OFF-Antworten |
 | `docs/IDEEN.md` | Ideen-Eingang mit Status |
@@ -28,15 +29,17 @@ Mobile Web-App (Deutsch) für das iPhone. Man schwenkt die Kamera übers Regal, 
 
 1. **Wahrheitsregel:** Jede Aussage auf einer Karte wird aus vorhandenen OFF-Daten berechnet. Fehlt ein Wert, gibt es keine Aussage. Annahmen stehen im Text („1 Stück ≈ 3 g“). Neue Aussagen kommen nur mit Test in `tests/facts.test.js` hinzu. → `decisions/2026-12-21_wahrheitsregel.md`
    Das gilt auch fürs Lexikon: jeder Eintrag mit Quelle und fairer Einordnung („Wie schlimm ist das wirklich?“). Neue Befunde brauchen einen Eintrag, ein Test prüft das.
+   Die KI liefert **nie** Aussagen oder Nährwerte, nur Marke, Name, Menge und Position. Ist der OFF-Treffer nicht eindeutig, fragt die App nach. → `decisions/2026-12-22_ki-packungserkennung.md`
 2. **Gute Produkte werden grün gezeigt.** Provokant heißt nicht einseitig.
-3. **Fremddaten sind Text, nie HTML.** Alles aus OFF geht durch `esc()` bzw. `textContent`.
-4. **Keine Bilder hochladen, keine Konten, kein Tracking.** Nur die Barcode-Nummer geht an OFF.
+3. **Fremddaten sind Text, nie HTML.** Alles aus OFF und von der KI geht durch `esc()` bzw. `textContent`.
+4. **Keine Konten, kein Tracking, keine Bilder ohne Antippen.** An OFF gehen nur Barcode-Nummer oder Suchwörter. Ein Foto geht nur an Anthropic, nur wenn der Nutzer die KI eingerichtet hat und den Knopf antippt, und nur der sichtbare Ausschnitt.
+   Der API-Schlüssel gehört dem Nutzer und liegt nur in seinem Browser. **Nie einen Schlüssel ins Repo legen**, die Seite ist öffentlich.
 5. **Keine Pakete im Browser-Code.** Bibliotheken liegen fest versioniert in `vendor/`. npm ist nur für Tests da.
 
 ## Selbsttests
 
 ```bash
-npm test            # Fakten-Engine, ~0,1 s, ohne Abhängigkeiten
+npm test            # Fakten-Engine + KI-Abgleich, ~0,1 s, ohne Abhängigkeiten
 npm install && npx playwright install chromium
 npm run test:e2e    # App im Browser: Fake-Kamera zeigt Regal mit 3 Barcodes, OFF aus Fixtures
 ```

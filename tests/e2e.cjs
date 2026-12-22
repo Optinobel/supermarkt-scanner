@@ -149,6 +149,82 @@ try {
   await page.click('#torch'); await until(() => window.torch.lit); await page.click('#close');
   check(!(await lit()) && await page.$eval('#cam', v => v.srcObject === null) && await page.isVisible('#go'), 'Ende: Kamera und Licht sind aus');
 
+  // ---------- KI-Erkennung (KI und Produktsuche simuliert, die KI-Bibliothek ist echt) ----------
+  const KEY = 'sk-ant-test-1234567890', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const p3 = await ctx.newPage(); const fotos = [], fremd = [];
+  let antwort = 'ok';
+  p3.on('pageerror', e => errors.push('KI: ' + e.message));
+  p3.on('request', r => { if (!r.url().startsWith('https://api.anthropic.com') && (r.url() + JSON.stringify(r.headers()) + (r.postData() || '')).includes(KEY)) fremd.push(r.url()); });
+  await p3.route(/fonts\.(googleapis|gstatic)\.com|images\.openfoodfacts\.org/, r => r.abort());
+  const off = { code: '4104420232129', product_name_de: 'Hafer Drink Natur', brands: 'Alnatura', quantity: '1 l', product_quantity: 1000, product_quantity_unit: 'ml', nutriscore_grade: 'c', nutriments: { sugars_100g: 6, 'energy-kcal_100g': 45 } };
+  const baer = (code, quantity, n) => ({ code, product_name_de: 'Goldbären', brands: ['xx:haribo'], quantity, product_quantity: n, product_quantity_unit: 'g', countries: ['en:germany'] });
+  await p3.route('https://world.openfoodfacts.org/**', r => {
+    const c = r.request().url().match(/product\/(\d+)/)?.[1];
+    const p = c === off.code ? off : c?.startsWith('900297530') ? { ...baer(c, c.endsWith('268') ? '200 g' : '100 g', c.endsWith('268') ? 200 : 100), brands: 'Haribo', nutriments: { sugars_100g: 46 } } : null;
+    return r.fulfill({ status: p ? 200 : 404, headers: cors, contentType: 'application/json', body: JSON.stringify(p ? { status: 1, product: p } : { status: 0 }) });
+  });
+  await p3.route('https://search.openfoodfacts.org/**', r => {
+    const q = new URL(r.request().url()).searchParams.get('q');
+    const hits = q.includes('hafer') ? [{ ...off, brands: ['xx:Alnatura'], countries: ['en:germany'] }] : q.includes('goldbären') ? [baer('9002975301558', '100 g', 100), baer('9002975301268', '200 g', 200)] : [];
+    return r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ hits }) });
+  });
+  await p3.route('https://api.anthropic.com/**', async r => {
+    const json = (status, b) => r.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(b) });
+    if (r.request().headers().authorization !== 'Bearer ' + KEY) return json(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+    if (r.request().url().includes('/v1/models')) return json(200, { id: 'x', type: 'model' });
+    const body = r.request().postDataJSON(); fotos.push(body);
+    if (antwort === 'langsam') await new Promise(f => setTimeout(f, 1500));
+    const [, b, h] = body.messages[0].content[1].text.match(/(\d+) × (\d+) Pixel/).map(Number);
+    const box = (x, y) => ({ x1: Math.round(b * x) - 20, y1: Math.round(h * y) - 20, x2: Math.round(b * x) + 20, y2: Math.round(h * y) + 20 });
+    const produkte = [
+      { marke: 'Alnatura', name: 'Hafer Drink Natur', menge: '1 l', sicherheit: 'hoch', ...box(0.25, 0.3) },
+      { marke: 'Haribo', name: 'Goldbären', menge: null, sicherheit: 'hoch', ...box(0.75, 0.3) },
+      { marke: null, name: '<img src=x onerror=alert(1)>', menge: null, sicherheit: 'niedrig', ...box(0.5, 0.6) }];
+    return json(200, { id: 'm', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ produkte }) }], usage: { input_tokens: 2500, output_tokens: 500 } }).catch(() => {});
+  });
+  await p3.goto(base);
+  await p3.click('#go'); await p3.waitForFunction(() => document.getElementById('cam').videoWidth > 0);
+  await p3.click('#kibtn');
+  check(await p3.isVisible('#kidlg') && fotos.length === 0, 'KI ohne Schlüssel: Einrichtung öffnet sich, kein Foto geht raus');
+  await p3.fill('#kikey', 'sk-ant-falsch-1234567890'); await p3.click('#kiform [type=submit]');
+  await p3.waitForFunction(() => /ungültig/.test(document.getElementById('kistate').textContent), null, { timeout: 9000 });
+  check(await p3.evaluate(() => localStorage.getItem('kikey')) === null, 'KI: ungültiger Schlüssel wird abgelehnt und nicht gespeichert');
+  await p3.fill('#kikey', KEY); await p3.click('#kiform [type=submit]');
+  await p3.waitForFunction(() => /Gespeichert/.test(document.getElementById('kistate').textContent), null, { timeout: 9000 });
+  await p3.click('#kidlg [data-close]');
+
+  antwort = 'langsam';
+  await p3.click('#kibtn'); await p3.waitForFunction(() => /Abbrechen/.test(document.getElementById('kibtn').textContent));
+  await p3.waitForTimeout(300); await p3.click('#kibtn'); await p3.waitForTimeout(1800);
+  check(await p3.$$eval('.kitag', l => l.length) === 0 && !(await p3.$eval('#cam', v => v.paused)), 'KI: Abbrechen lässt die Kamera weiterlaufen, späte Antwort wird ignoriert');
+  antwort = 'ok';
+  await p3.click('#kibtn');
+  await p3.waitForFunction(() => /erkannt/.test(document.getElementById('kimsg').textContent), null, { timeout: 15000 }).catch(() => {});
+  const kiKarten = () => p3.$$eval('.ov', l => l.filter(e => e.querySelector('.kitag') && e.style.opacity !== '0').map(e => e.querySelector('.hl').textContent).sort());
+  check(JSON.stringify(await kiKarten()) === JSON.stringify(['45 Min. Joggen', 'Nicht gefunden', 'Welches ist es?']), 'KI: eindeutig → Aussage, zwei Größen → Nachfrage, unbekannt → keine Aussage (' + (await kiKarten()).join(', ') + ')');
+  check(await p3.textContent('#kimsg') === '1 erkannt · 1 bitte auswählen · 1 nicht gefunden · ≈\u00a02\u00a0US-Cent', 'KI: Zusammenfassung mit Kosten: ' + await p3.textContent('#kimsg'));
+  check(await p3.$$eval('.ov img', l => l.length) === 0, 'KI: Text von der Packung wird nie als HTML ausgeführt');
+  const foto = fotos.at(-1), img = foto.messages[0].content[0].source.data;
+  const groesse = await p3.evaluate(async d => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + d; await i.decode(); return [i.width, i.height]; }, img);
+  check(Math.abs(groesse[0] / groesse[1] - 390 / 844) < 0.01 && foto.messages[0].content[1].text.includes(groesse.join(' × ')), `KI: verschickt wird genau der sichtbare Ausschnitt (${groesse.join('×')})`);
+  if (process.env.SCREENSHOT_KI) { await p3.waitForTimeout(600); await p3.screenshot({ path: process.env.SCREENSHOT_KI + '-1.png' }); }
+  const pos = await p3.$$eval('.ov', l => l.filter(e => /Hafer/.test(e.textContent)).map(e => e.getBoundingClientRect().left + parseFloat(e.style.getPropertyValue('--px'))));
+  check(Math.abs(pos[0] - 390 * 0.25) < 25, 'KI: Karte zeigt auf die erkannte Packung');
+  await p3.click('.ov:has-text("Welches ist es?")'); await p3.waitForSelector('[data-kipick]');
+  if (process.env.SCREENSHOT_KI) await p3.screenshot({ path: process.env.SCREENSHOT_KI + '-2.png' });
+  await p3.click('[data-kipick]:has-text("200 g")'); await p3.waitForSelector('#sheetbody .kihint');
+  check((await p3.textContent('#sheetbody .kihint b')) === 'Von dir ausgewählt' && (await p3.textContent('#sheetbody small')).includes('9002975301268'), 'KI: Auswahl übernimmt genau die gewählte Größe');
+  await p3.click('[data-kifix]'); await p3.click('[data-kipick]:has-text("100 g")'); await p3.waitForFunction(() => /9002975301558/.test(document.getElementById('sheetbody').textContent));
+  const regal = await p3.evaluate(() => JSON.parse(localStorage.getItem('shelf')).map(s => s.code));
+  check(regal.includes('9002975301558') && !regal.includes('9002975301268'), 'KI: Korrektur entfernt den falschen Treffer aus dem Regal');
+  await p3.click('#sheet [data-close]'); await p3.click('#freeze');
+  check(await p3.$$eval('.kitag', l => l.length) === 0 && await p3.isVisible('#kibtn'), 'KI: nach „Weiter“ sind die KI-Karten weg, neues Foto möglich');
+  await p3.click('#close'); await p3.click('#kisetup');
+  if (process.env.SCREENSHOT_KI) await p3.screenshot({ path: process.env.SCREENSHOT_KI + '-3.png' });
+  await p3.click('#kidel');
+  check(await p3.evaluate(() => localStorage.getItem('kikey')) === null, 'KI: Schlüssel lässt sich löschen');
+  check(fremd.length === 0, 'KI: Schlüssel geht nur an api.anthropic.com');
+
   // Alte Version erkennt eine neuere auf dem Server und lädt genau einmal neu
   const p2 = await ctx.newPage(); let loads = 0;
   p2.on('load', () => loads++);

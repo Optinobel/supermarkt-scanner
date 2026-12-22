@@ -193,5 +193,5 @@ test('Versionsnummer in app.js, sw.js und index.html passt zusammen', () => {
   const read = f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8');
   assert.equal(/VERSION = '(\d+)'/.exec(read('app.js'))[1], /scanner-v(\d+)/.exec(read('sw.js'))[1]);
   const v = /VERSION = '(\d+)'/.exec(read('app.js'))[1];
-  assert.deepEqual([...read('index.html').matchAll(/(?:style\.css|facts\.js|glossar\.js|app\.js)\?v=(\d+)/g)].map(m => m[1]), [v, v, v, v]);
+  assert.deepEqual([...read('index.html').matchAll(/(?:style\.css|facts\.js|glossar\.js|ki\.js|app\.js)\?v=(\d+)/g)].map(m => m[1]), [v, v, v, v, v]);
 });

@@ -4,7 +4,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const OFF = 'https://world.openfoodfacts.org';
   const DAY = 864e5;
-  const VERSION = '8';   // zusammen mit sw.js und den ?v= in index.html hochzählen (ein Test prüft das)
+  const VERSION = '9';   // zusammen mit sw.js und den ?v= in index.html hochzählen (ein Test prüft das)
   if ($('version')) $('version').textContent = 'Version ' + VERSION;
 
   // Läuft noch eine alte Version (Safari und Home-Bildschirm behalten Seiten lange)? Dann neu laden.
@@ -203,6 +203,7 @@
       ${tabBar('dtabs')}
       <div class="hero ${esc(h.tone)}">${r ? `<small>${esc(r)}</small>` : ''}<b>${esc(h.headline)}</b>${esc(h.sub)}${ask(HERO_TERM[mode] || termForTitle(h.headline))}</div>
       ${detailBody(a)}
+      ${kiHinweis(c)}
       <p class="basis">Datenbasis: ${esc(a.basis.join(' · ') || 'keine Nährwerte')}. Quelle: <a href="${OFF}/product/${encodeURIComponent(c)}" target="_blank" rel="noopener">Open Food Facts</a> (ODbL), von Freiwilligen gepflegt – Angaben auf der Packung haben Vorrang.</p>`;
   }
 
@@ -306,7 +307,7 @@
   }
 
   function stopCamera() {
-    if (frozen) setFrozen(false);
+    if (frozen) setFrozen(false); else kiReset();
     loopOn = false;
     releaseCamera();
     showTorch(false);
@@ -322,12 +323,131 @@
     const b = $('freeze');
     b.setAttribute('aria-pressed', on); b.textContent = on ? 'Weiter' : 'Freeze';
     $('scan').classList.toggle('frozen', on);
+    kiReset();
     if (on) { frozenAt = performance.now(); video.pause(); status('Angehalten – Karten antippen für Details'); }
     else {
       const pausedFor = performance.now() - frozenAt;
       anchors.forEach(an => { an.seen += pausedFor; });   // Pause zählt nicht als „nicht mehr gesehen“
       video.play().catch(() => {}); status('Kamera langsam am Regal entlangführen');
     }
+  }
+
+  // ---------- Packungen per KI erkennen (ki.js) ----------
+  const kiInfo = new Map();    // Barcode -> was die KI gelesen hat (solange nicht per Barcode bestätigt)
+  const kiOffen = new Map();   // Kartenschlüssel „ki:0“ -> gelesen + Auswahl, wartet auf Entscheidung
+  let kiCtl = null, kiNr = 0;
+  function kiSay(t) { $('kimsg').textContent = t; $('kimsg').hidden = !t; }
+  function kiButton(state) {   // bereit | läuft | fertig
+    $('kibtn').hidden = state === 'fertig';
+    $('kibtn').textContent = state === 'läuft' ? 'KI liest … Abbrechen' : 'Packungen per KI erkennen';
+    $('kibtn').classList.toggle('busy', state === 'läuft');
+  }
+  // Beim Weiterschwenken stimmen die Positionen nicht mehr: KI-Karten weg, die Produkte bleiben in der Regal-Liste
+  function kiReset() {
+    kiCtl?.abort(); kiCtl = null;
+    anchors.forEach((an, key) => { if (an.ki) { an.el.remove(); anchors.delete(key); } });
+    kiOffen.clear(); kiSay(''); kiButton('bereit');
+  }
+  // Genau der Ausschnitt, der auf dem Display zu sehen ist (object-fit: cover)
+  function kiFoto() {
+    const vw = video.videoWidth, vh = video.videoHeight, W = video.clientWidth, H = video.clientHeight;
+    const s = Math.max(W / vw, H / vh), sw = W / s, sh = H / s, k = Math.min(1, 1920 / Math.max(sw, sh));
+    const c = document.createElement('canvas');
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    c.getContext('2d').drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+    return { data: c.toDataURL('image/jpeg', 0.85).split(',')[1], b: c.width, h: c.height };
+  }
+  async function kiStart() {
+    if (kiCtl) { setFrozen(false); return; }   // Abbrechen
+    const key = store.get('kikey');
+    if (!key) { openKiSetup(); return; }
+    if (!video.videoWidth) return;
+    if (!frozen) setFrozen(true);
+    const ctl = kiCtl = new AbortController();
+    kiButton('läuft'); kiSay('');
+    try {
+      const f = kiFoto();
+      const { produkte, dollar } = await kiLies(key, f.data, f.b, f.h, ctl.signal);
+      if (ctl.signal.aborted) return;
+      const cent = '≈\u00a0' + Math.max(0.1, dollar * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + '\u00a0US-Cent';
+      if (!produkte.length) { kiCtl = null; kiButton('bereit'); kiSay('Keine Packung erkannt. Näher ran und nochmal versuchen. ' + cent); return; }
+      kiSay('Suche in Open Food Facts …');
+      const stand = await Promise.all(produkte.map(g => kiKarte(g, ctl.signal)));
+      if (ctl.signal.aborted) return;
+      const n = x => stand.filter(s => s === x).length;
+      kiSay([n('sicher') && `${n('sicher')} erkannt`, n('offen') && `${n('offen')} bitte auswählen`, n('fehlt') && `${n('fehlt')} nicht gefunden`, n('netz') && `${n('netz')} ohne Verbindung`].filter(Boolean).join(' · ') + ' · ' + cent);
+      kiButton('fertig');
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      kiButton('bereit'); kiSay(kiFehler(e));
+    } finally { if (kiCtl === ctl) kiCtl = null; }
+  }
+  async function kiKarte(g, signal) {
+    const key = 'ki:' + kiNr++, p = { x: g.x * video.clientWidth, y: g.y * video.clientHeight };
+    const an = addAnchor(key, p, frozenAt + 1, g.name || g.marke); an.ki = true;   // +1: Vorrang vor alten Barcode-Karten
+    const grau = (hl, sub) => { an.el.className = 'ov grey'; an.el.innerHTML = `<div class="name"><i class="kitag">KI</i> ${esc([g.marke, g.name].filter(Boolean).join(' '))}</div><div class="hl">${hl}</div><div class="sub">${sub}</div>`; };
+    let erg;
+    try { erg = await finde(g, signal); }
+    catch { if (!signal.aborted) { kiOffen.set(key, { ...g, auswahl: [], netz: true }); grau('Kein Netz', 'Open Food Facts nicht erreichbar.'); } return 'netz'; }
+    if (signal.aborted) return 'aus';
+    g.auswahl = erg.auswahl;
+    if (erg.sicher) { await kiNimm(key, g, erg.sicher.code); return 'sicher'; }
+    kiOffen.set(key, g);
+    if (erg.auswahl.length) { grau('Welches ist es?', 'Antippen und auswählen.'); return 'offen'; }
+    grau('Nicht gefunden', 'Packung umdrehen und den Barcode scannen.');
+    return 'fehlt';
+  }
+  // Treffer übernehmen: aus der KI-Karte wird eine normale Produktkarte
+  async function kiNimm(key, g, rawCode) {
+    const code = normalize(rawCode), an = anchors.get(key);
+    kiOffen.delete(key);
+    const doppelt = anchors.has(code) && anchors.get(code) !== an;   // schon über den Barcode da
+    if (!doppelt) kiInfo.set(code, g);
+    if (an) {
+      an.el.remove(); anchors.delete(key);
+      if (!doppelt) { const neu = addAnchor(code, an, an.seen, g.name || g.marke); neu.ki = true; fill(neu, code, await lookup(code)); return; }
+    }
+    await lookup(code);
+  }
+  function openChoice(g, key) {
+    const alt = kiInfo.has(key) ? key : null;   // Korrektur eines schon zugeordneten Treffers
+    $('sheetbody').innerHTML = `<h2>Welches ist es?</h2><p>Die KI hat gelesen: <b>${esc([g.marke, g.name, g.menge].filter(Boolean).join(' · '))}</b></p>
+      ${g.auswahl.length ? `<div class="terms">${g.auswahl.map(k => `<button data-kipick="${esc(k.code)}">${esc(k.name)}<small>${esc([k.marke, k.menge || 'Menge unbekannt'].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>` : `<p>${g.netz ? 'Open Food Facts war nicht erreichbar. Tipp auf „Weiter“ und versuch es nochmal.' : 'Dazu gibt es keinen passenden Eintrag aus Österreich, Deutschland oder der Schweiz.'}</p>`}
+      <p class="basis">Nicht dabei? Dann den Barcode auf der Packung scannen, das ist immer eindeutig.</p>`;
+    detailCode = null;
+    if (!$('sheet').open) $('sheet').showModal();
+    $('sheetbody').querySelectorAll('[data-kipick]').forEach(b => b.addEventListener('click', async () => {
+      const code = normalize(b.dataset.kipick);
+      if (alt && alt !== code) {   // falschen Treffer auch aus der Regal-Liste nehmen
+        kiInfo.delete(alt); shelf = shelf.filter(s => s.code !== alt); store.set('shelf', shelf); renderShelfBtn();
+      }
+      products.get(code)?.status === 'ok' && addToShelf(code, products.get(code).a);
+      await kiNimm(key, { ...g, gewaehlt: true }, code);
+      openDetail(code);
+    }));
+  }
+  // Hinweis in der Detailansicht: woher die Zuordnung kommt, mit Weg zur Korrektur
+  function kiHinweis(code) {
+    const g = kiInfo.get(code);
+    if (!g) return '';
+    return `<p class="kihint"><b>${g.gewaehlt ? 'Von dir ausgewählt' : 'Per KI an der Packung erkannt'}</b>Gelesen: ${esc([g.marke, g.name, g.menge].filter(Boolean).join(' · '))}.${g.menge ? '' : ' Die Packungsgröße war nicht lesbar, sie stammt aus der Datenbank.'} Sicher ist nur der Barcode.${g.auswahl.length > 1 ? ` <button class="ask" data-kifix="${esc(code)}">Stimmt nicht? Anderes Produkt wählen</button>` : ''}</p>`;
+  }
+
+  // Einrichtung: Schlüssel prüfen, lokal speichern, löschen
+  function openKiSetup() {
+    const da = !!store.get('kikey');
+    $('kikey').value = ''; $('kidel').hidden = !da;
+    $('kistate').textContent = da ? 'Ein Schlüssel ist gespeichert. Die KI-Erkennung ist bereit.' : '';
+    $('kidlg').showModal(); $('kikey').blur(); $('kidlg').scrollTop = 0;   // erst lesen, dann eintippen
+  }
+  async function saveKiKey(e) {
+    e.preventDefault();
+    const key = $('kikey').value.trim();
+    if (!/^sk-ant-\S{10,}$/.test(key)) { $('kistate').textContent = 'Das sieht nicht nach einem Anthropic-Schlüssel aus. Er beginnt mit „sk-ant-“.'; return; }
+    $('kistate').textContent = 'Prüfe Schlüssel …';
+    try { await kiPruefe(key); } catch (err) { $('kistate').textContent = err?.status === 401 ? 'Dieser Schlüssel ist ungültig.' : kiFehler(err); return; }
+    store.set('kikey', key); $('kikey').value = ''; $('kidel').hidden = false;
+    $('kistate').textContent = store.get('kikey') === key ? 'Gespeichert. Im Scanner auf „Packungen per KI erkennen“ tippen.' : 'Der Browser lässt kein Speichern zu (privater Modus?).';
   }
 
   let lastGrab = 0;
@@ -355,6 +475,17 @@
     return { x: (x / capScale) * s + (W - vw * s) / 2, y: (y / capScale) * s + (H - vh * s) / 2 };
   }
 
+  function addAnchor(key, p, now, label) {
+    const el = document.createElement('div');
+    el.className = 'ov loading';
+    el.innerHTML = `<div class="name">${esc(label)}</div><div class="hl">Prüfe …</div>`;
+    el.addEventListener('click', () => { const g = kiOffen.get(key); if (g) openChoice(g, key); else openDetail(key); });
+    $('layer').appendChild(el);
+    const an = { x: p.x, y: p.y, tx: p.x, ty: p.y, el, seen: now, filled: false };
+    anchors.set(key, an);
+    return an;
+  }
+
   function onCodes(codes) {
     if (frozen || !video.videoWidth) return;   // Ergebnis eines Bildes von vor dem Anhalten oder während die Kamera neu öffnet
     const now = performance.now();
@@ -364,15 +495,10 @@
       const p = toScreen(c.x, c.y);
       let an = anchors.get(code);
       if (!an) {
-        const el = document.createElement('div');
-        el.className = 'ov loading';
-        el.innerHTML = '<div class="name">Barcode erkannt</div><div class="hl">Prüfe …</div>';
-        el.addEventListener('click', () => openDetail(code));
-        $('layer').appendChild(el);
-        an = { x: p.x, y: p.y, tx: p.x, ty: p.y, el, seen: now, filled: false };
-        anchors.set(code, an);
+        an = addAnchor(code, p, now, 'Barcode erkannt');
         lookup(code).then(res => fill(an, code, res));
       }
+      if (kiInfo.delete(code) && an.res?.status === 'ok') renderCard(an, code);   // Barcode gelesen: ab jetzt gesichert
       an.tx = p.x; an.ty = p.y; an.seen = now;
       if (an.filled && an.status === 'error') { an.filled = false; lookup(code).then(res => fill(an, code, res)); }
     }
@@ -400,7 +526,7 @@
     const a = an.res.a, h = viewHead(a), r = rankOf(code);
     const keep = ['stale', 'compact', 'below'].filter(c => an.el.classList.contains(c));
     an.el.className = ['ov', h.tone, ...keep].join(' ');
-    an.el.innerHTML = `${r ? '<span class="rank">Auffälligstes im Regal</span>' : ''}<div class="name">${esc(a.name)}${a.brand ? ' · ' + esc(a.brand) : ''}</div><div class="hl">${esc(h.headline)}</div>${cardBody(a)}`;
+    an.el.innerHTML = `${r ? '<span class="rank">Auffälligstes im Regal</span>' : ''}<div class="name">${kiInfo.has(code) ? '<i class="kitag">KI</i> ' : ''}${esc(a.name)}${a.brand ? ' · ' + esc(a.brand) : ''}</div><div class="hl">${esc(h.headline)}</div>${cardBody(a)}`;
   }
 
   // Nur das auffälligste Produkt trägt das Abzeichen
@@ -428,7 +554,7 @@
     live.slice(4).forEach(an => { an.el.style.opacity = 0; an.el.style.pointerEvents = 'none'; });
     const shown = live.slice(0, 4).sort((a, b) => a.y - b.y || a.x - b.x);   // stabil von oben nach unten
     const compact = shown.length > 1;
-    const minTop = 56, maxBottom = H - 140;
+    const minTop = 56, maxBottom = H - 200;
     const hits = (r, list) => list.some(p => r.l < p.l + p.w + 6 && r.l + r.w + 6 > p.l && r.t < p.t + p.h + 6 && r.t + r.h + 6 > p.t);
     const placed = [];
     shown.forEach(an => {
@@ -462,6 +588,11 @@
   $('go').addEventListener('click', startCamera);
   $('close').addEventListener('click', stopCamera);
   $('freeze').addEventListener('click', () => setFrozen(!frozen));
+  $('kibtn').addEventListener('click', kiStart);
+  $('kisetup').addEventListener('click', openKiSetup);
+  $('kiform').addEventListener('submit', saveKiKey);
+  $('kidel').addEventListener('click', () => { try { localStorage.removeItem('kikey'); } catch { /* gesperrt */ } $('kidel').hidden = true; $('kistate').textContent = 'Gelöscht. Es werden keine Fotos mehr verschickt.'; });
+  $('sheetbody').addEventListener('click', e => { const b = e.target.closest('[data-kifix]'); if (b) openChoice(kiInfo.get(b.dataset.kifix), b.dataset.kifix); });
   $('scantabs').outerHTML = tabBar('scantabs');
   document.addEventListener('click', e => { const b = e.target.closest('.tabs [data-mode]'); if (b) setMode(b.dataset.mode); });
   $('torch').addEventListener('click', () => setTorch(!torchOn));
@@ -472,6 +603,7 @@
     const v = $('ean').value.replace(/\D/g, '');
     if (v.length < 8) { $('startmsg').textContent = 'Bitte die 8- oder 13-stellige Nummer unter dem Barcode eingeben.'; return; }
     $('startmsg').textContent = '';
+    kiInfo.delete(normalize(v));   // von Hand eingegeben = eindeutig
     openDetail(v);
   });
   document.querySelectorAll('[data-ean]').forEach(b => b.addEventListener('click', () => openDetail(b.dataset.ean)));

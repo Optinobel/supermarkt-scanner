@@ -15,7 +15,7 @@ Aufwand: S = wenige Stunden · M = 1–2 Tage · L = eine Woche oder mehr
 | 4 | **Ansichten als Tabs:** Fazit / Ampel / Zuckerwürfel / Zusatzstoffe | Jede Person sucht etwas anderes | M | bestehende Fakten nach Thema | live (2026-12-21) |
 | 5 | **Verarbeitungsgrad-Leiste** (NOVA 1–4) | „Hochverarbeitet“ wird anschaulich | S | OFF `nova_group` | live (2026-12-21) |
 | 6 | **Preis pro kg** | Vergleich im Regal | M | Open Prices (OFF-Projekt), lückenhaft; alternativ Regaletikett per Texterkennung | idee |
-| 7 | **„Packung erkannt (KI)“** ohne Barcode | Funktioniert auch, wenn der Barcode hinten ist | L | Bilderkennung (Core ML auf dem Gerät oder KI-Schnittstelle). Treffer immer mit Sicherheitswert anzeigen | idee |
+| 7 | **„Packung erkannt (KI)“** ohne Barcode | Funktioniert auch, wenn der Barcode hinten ist | L | Claude liest die Packung, Werte aus OFF; bei Zweifel Auswahl. Eigener API-Schlüssel nötig | live (2026-12-22), Ladentest offen |
 | 8 | **„Kinder-Werbung“-Hinweis** | Starker Aufhänger | M | Kein OFF-Feld. Nur mit klar definierter Regel, z. B. Kategorie Kinderprodukt **und** Nutri-Score D/E. Vorher eine Notiz in `decisions/` | idee |
 
 ## Weitere Ideen

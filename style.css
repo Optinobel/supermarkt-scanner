@@ -147,3 +147,18 @@ dialog .cubes i{width:18px;height:18px;background:#fff;border:1.5px solid #bbb;b
 .nova i.on.v1{background:#00aa00}.nova i.on.v2{background:#ffcc00}.nova i.on.v3{background:#ff6600}.nova i.on.v4{background:#e01e2b}
 .kl em{font-style:normal;font-size:13px;color:#444}
 @media (prefers-reduced-motion:reduce){.ov{transition:none}}
+
+/* KI-Erkennung */
+#kibar{position:absolute;left:12px;right:12px;bottom:calc(136px + var(--safe-b));display:grid;gap:8px;justify-items:center;pointer-events:none}
+#kibtn{pointer-events:auto;background:#fff;color:var(--ink);font-weight:900;border-radius:99px;padding:0 20px;min-height:48px;box-shadow:0 6px 24px #0008}
+#kibtn.busy{background:var(--tag)}
+#kimsg{margin:0;background:#000c;color:#fff;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;text-align:center}
+.kitag{font-style:normal;font-weight:900;background:#fff;color:var(--ink);border-radius:5px;padding:0 5px;font-size:11px}
+.kihint{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:#f4f4f4;font-size:14px}
+.kihint b{display:block}
+.terms button small{display:block;font-weight:500;color:#555}
+#kiform{margin-top:14px}
+#kiform label{display:block;font-weight:700;margin-bottom:6px}
+#kiform a{color:#1d4ed8}
+#kiform input{width:100%;min-height:48px;border:2px solid #999;border-radius:12px;padding:0 14px;background:#fff;color:var(--ink);font-size:16px}
+#kiform button[type=submit]{width:100%;background:var(--tag);color:var(--ink)}

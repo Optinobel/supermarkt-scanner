@@ -22,6 +22,7 @@ Mobile Web-App fürs iPhone: Kamera am Regal entlangführen. Jeder erkannte Barc
   - *Zusatzstoffe:* E-Nummern mit deutschem Namen. Rot nur bei Stoffen mit Warnhinweis, Verbot oder IARC-/EFSA-Bewertung.
 - **Lexikon „Begriffe erklärt“:** 20 Einträge mit Bedeutung, Risiko, Einordnung und Quelle. Erreichbar über die Startseite und über „Was heißt das?“ bei jedem Befund.
 - **Freeze-Knopf:** Bild anhalten, die Karten bleiben stehen und lassen sich in Ruhe antippen.
+- **Packungserkennung per KI (optional):** Liest Marke, Sorte und Menge von bis zu 4 Packungen pro Foto, auch ohne sichtbaren Barcode. Die Werte kommen trotzdem nur aus Open Food Facts; ist der Treffer nicht eindeutig, fragt die App nach. Braucht einen eigenen [API-Schlüssel von Anthropic](https://platform.claude.com/settings/keys), der nur im Browser gespeichert wird. Ein Foto geht nur beim Antippen raus.
 - Barcode-Nummer per Hand eingeben, Taschenlampe (wo unterstützt), Bildschirm bleibt an (Wake Lock), Offline-Hülle per Service Worker, Antworten werden 7 Tage gecacht. Installierbar über „Zum Home-Bildschirm“.
 
 ## Starten
@@ -43,6 +44,7 @@ Grundregeln, Struktur und Arbeitsweise stehen in [`CLAUDE.md`](CLAUDE.md), Ideen
 | [frontendnetwork/veganify](https://github.com/frontendnetwork/veganify) | Web-App mit EAN-Scan und Open Food Facts. Nutzt quagga2, das nur einen Code pro Bild liest. Deshalb hier zxing-wasm mit Mehrfach-Erkennung. |
 | [rizzonicola/Yumi](https://github.com/rizzonicola/Yumi) | Open-Source-Alternative zu Yuka. Daher kommt die Idee, Zusatzstoffe nach Risikogruppen einzuordnen. |
 | [Sec-ant/zxing-wasm](https://github.com/Sec-ant/zxing-wasm) | Barcode-Engine (MIT), Version 3.1.8, liegt lokal in `vendor/` |
+| [anthropics/anthropic-sdk-typescript](https://github.com/anthropics/anthropic-sdk-typescript) | Offizielle Bibliothek für die KI-Schnittstelle (Apache-2.0), Version 1.24.0, gebündelt in `vendor/` |
 | [krmax44/nutri.cam](https://github.com/krmax44/nutri.cam) | Minimaler Kamera-Scanner als Referenz |
 
 ## Daten

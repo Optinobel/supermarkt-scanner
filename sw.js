@@ -1,6 +1,6 @@
 // Offline-Hülle: App-Dateien aus dem Cache, Produktdaten immer frisch aus dem Netz
-const V = 'scanner-v8';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'facts.js', 'glossar.js', 'scan-worker.js', 'vendor/zxing-reader.js', 'vendor/zxing_reader.wasm', 'icon.svg', 'manifest.webmanifest'];
+const V = 'scanner-v9';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'facts.js', 'glossar.js', 'ki.js', 'scan-worker.js', 'vendor/zxing-reader.js', 'vendor/zxing_reader.wasm', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

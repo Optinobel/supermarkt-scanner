@@ -21,11 +21,28 @@ facts.js: analyse(produkt)  ──►  {headline, sub, tone, severity, rank, fac
 Karte + Detailansicht + Regal-Liste (sortiert nach rank)
 ```
 
+## Zweiter Weg: Packung per KI (`ki.js`)
+
+```
+Knopf „Packungen per KI erkennen“ → Bild anhalten → sichtbarer Ausschnitt als JPEG
+   ▼
+Claude (Schlüssel des Nutzers)  ──►  bis zu 4 × {marke, name, menge, sicherheit, Rahmen}
+   ▼
+suchtexte() → search.openfoodfacts.org (Reserve: cgi/search.pl), nur AT/DE/CH
+   ▼
+abgleich():  Marke, Sorte, Variante (Zero, Bio …) und Größe passen genau?
+   ├─ ja    → lookup(EAN), ab hier wie beim Barcode, Karte trägt „KI“
+   ├─ unklar → „Welches ist es?“ mit Auswahl
+   └─ nein  → „Nicht gefunden“, keine Aussage
+```
+
+Wird später der Barcode gescannt, verschwindet das KI-Zeichen.
+
 ## Die drei Schichten
 
 | Schicht | Datei | Regel |
 |---|---|---|
-| **Erkennen** | `scan-worker.js` | Kennt nur Bilder und Barcodes. Austauschbar, z. B. später durch VisionKit oder KI-Packungserkennung |
+| **Erkennen** | `scan-worker.js`, `ki.js` | Liefern nur einen Barcode, nie Aussagen. Austauschbar, z. B. später durch VisionKit |
 | **Wissen** | `facts.js` | Reine Funktion ohne DOM und ohne Netz. Hier liegt die ganze inhaltliche Logik, deshalb ist sie am besten getestet. Lässt sich 1:1 in eine native App übertragen |
 | **Zeigen** | `app.js`, `style.css` | Kamera, Platzierung, Dialoge. Behandelt Fremddaten nur als Text |
 
